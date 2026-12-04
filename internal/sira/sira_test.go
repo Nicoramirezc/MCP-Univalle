@@ -1,0 +1,138 @@
+package sira
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func fixture(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestPatronDifuso(t *testing.T) {
+	casos := map[string]string{
+		"cálculo":        "%C_LC_L_%",
+		"fisica":         "%F_S_C_%",
+		"programacion":   "%PR_GR_M_C___%",
+		"Álgebra lineal": "%_LG_BR_%L____L%",
+	}
+	for in, want := range casos {
+		if got := patronDifuso(in); got != want {
+			t.Errorf("patronDifuso(%q) = %q, quiero %q", in, got, want)
+		}
+	}
+}
+
+func TestParseOpciones(t *testing.T) {
+	ops := parseOpciones(fixture(t, "wincombo.html"))
+	if len(ops) < 5 {
+		t.Fatalf("opciones = %d, quiero al menos 5", len(ops))
+	}
+	vistos := map[string]bool{}
+	for _, op := range ops {
+		vistos[op.Codigo] = true
+		if op.Nombre == "" {
+			t.Errorf("opción %s sin nombre", op.Codigo)
+		}
+	}
+	for _, cod := range []string{"111010C", "111021C", "111022C"} {
+		if !vistos[cod] {
+			t.Errorf("falta %s", cod)
+		}
+	}
+}
+
+func TestParseHorarios(t *testing.T) {
+	cursos, err := parseHorarios(fixture(t, "horarios.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cursos) != 1 {
+		t.Fatalf("cursos = %d, quiero 1", len(cursos))
+	}
+	c := cursos[0]
+	if c.Codigo != "507013C" || c.Creditos != "2" {
+		t.Errorf("curso = %+v", c)
+	}
+	if len(c.Grupos) != 2 {
+		t.Fatalf("grupos = %d, quiero 2", len(c.Grupos))
+	}
+	g := c.Grupos[0]
+	if g.Numero != "01" || !strings.HasPrefix(g.Horario[0], "MAR:") {
+		t.Errorf("grupo = %+v", g)
+	}
+	if !strings.Contains(g.Docente, "JOHN ALEXANDER CAMACHO") {
+		t.Errorf("docente = %q", g.Docente)
+	}
+}
+
+func TestParseCupos(t *testing.T) {
+	cursos, err := parseCupos(fixture(t, "cupos.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cursos) != 1 || len(cursos[0].Grupos) != 2 {
+		t.Fatalf("cursos = %+v", cursos)
+	}
+	g := cursos[0].Grupos[0]
+	if g.Numero != "01" || len(g.Cupos) != 2 {
+		t.Fatalf("grupo = %+v", g)
+	}
+	prog := g.Cupos[1]
+	if prog.Programa != "3550-00-DIU" || prog.Otorgado != 20 || prog.Matriculado != 18 || prog.Disponible != 2 {
+		t.Errorf("cupo = %+v", prog)
+	}
+}
+
+func TestParseElectivas(t *testing.T) {
+	html := []byte(`<html><body><table>
+<tr><td>102061C -> ÉTICA Y RESPONSABILIDAD SOCIAL</td><td>Crd. 2</td><td>Sede: 00</td></tr>
+<tr><td>111055C -> GEOMETRÍA FUNDAMENTAL</td><td>Crd. 3</td><td>Sede: 00</td></tr>
+<tr><td>111055C -> GEOMETRÍA FUNDAMENTAL</td><td>Crd. 3</td><td>Sede: 00</td></tr>
+</table></body></html>`)
+	ops := parseElectivas(html)
+	if len(ops) != 2 {
+		t.Fatalf("opciones = %d, quiero 2 (sin duplicados)", len(ops))
+	}
+	if ops[0].Codigo != "102061C" {
+		t.Errorf("primera opción = %+v", ops[0])
+	}
+}
+
+func TestStringCupos(t *testing.T) {
+	out := Output{Cupos: true, Sede: "00", Cursos: []Curso{{
+		Codigo: "X", Nombre: "N",
+		Grupos: []Grupo{{Numero: "01", Cupos: []Cupo{
+			{Programa: "Cupo Genrico"},
+			{Programa: "Cupo Genrico", Otorgado: 5, Matriculado: 4, Disponible: 1},
+			{Programa: "3550-00-DIU", Otorgado: 20, Matriculado: 18, Disponible: 2},
+		}}},
+	}}}
+	s := out.String()
+	if strings.Contains(s, "Cupo Genérico: 0 otorgados") {
+		t.Errorf("no debe mostrar la fila genérica vacía:\n%s", s)
+	}
+	for _, want := range []string{
+		"Cupo Genérico: 5 otorgados, 4 matriculados, 1 disponibles",
+		"3550-00-DIU: 20 otorgados, 18 matriculados, 2 disponibles",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("falta %q en:\n%s", want, s)
+		}
+	}
+}
+
+func TestNormalizarSede(t *testing.T) {
+	if got := normalizarSede(""); got != SedeCali {
+		t.Errorf("vacía = %q", got)
+	}
+	if got := normalizarSede("7"); got != "07" {
+		t.Errorf("una cifra = %q", got)
+	}
+}

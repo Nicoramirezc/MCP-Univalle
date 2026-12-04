@@ -1,0 +1,685 @@
+// Package sira consulta la programación académica pública del SIRA
+// (horarios y estado de cupos). Son las páginas públicas, sin login.
+//
+// Flujo (igual al de la web): se pide el formulario de la sede, se envía la
+// asignatura por código y se interpreta la tabla de grupos. Para buscar por
+// nombre se usa el buscador del propio formulario (wincombo.php), que solo
+// entiende prefijos con tildes exactas; por eso se consulta con un patrón
+// difuso (las vocales se cambian por comodines) y se filtra aquí.
+package sira
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/PuerkitoBio/goquery"
+
+	"github.com/USUARIO/univalle-mcp/internal/httpx"
+	"github.com/USUARIO/univalle-mcp/internal/textutil"
+)
+
+const (
+	// Base es el formulario público de programación académica.
+	Base = "https://sira1.univalle.edu.co/sra/paquetes/programacionacademica/index_publico.php"
+	// wincombo es el buscador de asignaturas que usa el formulario.
+	wincombo = "https://sira1.univalle.edu.co/sra/paquetes/herramientas/wincombo.php"
+
+	SedeCali    = "00"
+	ecTTL       = 30 * time.Minute
+	maxOpciones = 20
+	maxGrupos   = 60
+)
+
+var (
+	codeRe   = regexp.MustCompile(`^[0-9]{6}[A-Za-z]?$`)
+	sedeRe   = regexp.MustCompile(`^[0-9]{2}$`)
+	compRe   = regexp.MustCompile(`pasaparam_tableComp\('([^']*)','([^']*)','([^']*)'`)
+	franjaRe = regexp.MustCompile(`(LUN|MAR|MIE|MIÉ|JUE|VIE|SAB|SÁB|DOM): `)
+	digitsRe = regexp.MustCompile(`[0-9]+`)
+)
+
+// Opcion es una asignatura candidata cuando el nombre es ambiguo.
+type Opcion struct {
+	Codigo string
+	Nombre string
+	Grupos int
+}
+
+// Cupo es el estado de cupos de un grupo para un programa (o el genérico).
+type Cupo struct {
+	Programa    string
+	Otorgado    int
+	Matriculado int
+	Disponible  int
+}
+
+// Grupo es un grupo/franja de una asignatura.
+type Grupo struct {
+	Numero  string
+	Periodo string
+	Sede    string
+	Horario []string
+	Docente string
+	Cupos   []Cupo
+}
+
+// Curso es una asignatura con sus grupos.
+type Curso struct {
+	Codigo   string
+	Nombre   string
+	Creditos string
+	Sede     string
+	Grupos   []Grupo
+}
+
+// Output es la respuesta de las herramientas horarios_buscar y cupos_consultar.
+type Output struct {
+	Consulta     string
+	Sede         string
+	Cupos        bool
+	Opciones     []Opcion
+	Cursos       []Curso
+	Advertencias []string
+	Fuente       string
+	ConsultadoEn string
+}
+
+type ecEntry struct {
+	opciones []Opcion
+	at       time.Time
+}
+
+// Service consulta SIRA y cachea la lista de electivas complementarias.
+type Service struct {
+	HTTP *httpx.Client
+	Now  func() time.Time
+
+	mu sync.Mutex
+	ec map[string]ecEntry
+}
+
+// New crea el servicio.
+func New(h *httpx.Client) *Service {
+	return &Service{HTTP: h, ec: map[string]ecEntry{}}
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Horarios busca una asignatura y devuelve sus grupos con franjas y docente.
+func (s *Service) Horarios(ctx context.Context, consulta, sede string) (Output, error) {
+	return s.buscar(ctx, consulta, sede, false)
+}
+
+// Cupos busca una asignatura y devuelve cupos otorgados/matriculados/disponibles.
+func (s *Service) Cupos(ctx context.Context, consulta, sede string) (Output, error) {
+	return s.buscar(ctx, consulta, sede, true)
+}
+
+func (s *Service) buscar(ctx context.Context, consulta, sede string, cupos bool) (Output, error) {
+	sede = normalizarSede(sede)
+	out := Output{Consulta: textutil.Clean(consulta), Sede: sede, Cupos: cupos, Fuente: Base}
+	if out.Consulta == "" {
+		return out, errors.New("indica el código o el nombre de la asignatura")
+	}
+	if !sedeRe.MatchString(sede) {
+		return out, fmt.Errorf("sede no válida %q: usa el código de 2 dígitos (00 = CALI)", sede)
+	}
+
+	opts, err := s.resolver(ctx, out.Consulta, sede)
+	if err != nil {
+		return out, err
+	}
+	if len(opts) == 0 {
+		out.Advertencias = append(out.Advertencias,
+			"No encontré la asignatura en la programación publicada; prueba con el código exacto o con otra parte del nombre.")
+		return out, nil
+	}
+	if len(opts) > 1 {
+		out.Opciones = opts
+		return out, nil
+	}
+
+	cursos, err := s.detalle(ctx, opts[0].Codigo, sede, cupos)
+	if err != nil {
+		return out, err
+	}
+	if len(cursos) == 0 {
+		out.Advertencias = append(out.Advertencias,
+			"SIRA no devolvió grupos para esa asignatura en la sede indicada.")
+		return out, nil
+	}
+	out.Cursos = cursos
+	out.ConsultadoEn = s.now().In(textutil.Bogota).Format(time.RFC3339)
+	return out, nil
+}
+
+func normalizarSede(sede string) string {
+	sede = strings.TrimSpace(sede)
+	if sede == "" {
+		return SedeCali
+	}
+	if len(sede) == 1 {
+		return "0" + sede
+	}
+	return sede
+}
+
+// resolver convierte lo que escribió el usuario en uno o varios códigos.
+func (s *Service) resolver(ctx context.Context, consulta, sede string) ([]Opcion, error) {
+	if codeRe.MatchString(consulta) {
+		return []Opcion{{Codigo: strings.ToUpper(consulta)}}, nil
+	}
+	opts, err := s.porNombre(ctx, consulta, sede)
+	if err != nil {
+		return nil, err
+	}
+	if len(opts) > 0 {
+		return opts, nil
+	}
+	// No está en la programación regular: buscar en electivas complementarias.
+	return s.electivas(ctx, sede, consulta)
+}
+
+// porNombre consulta el buscador del SIRA con un patrón difuso y filtra por
+// nombre. shortcut: el buscador devuelve ~106 filas; una consulta muy amplia
+// (p. ej. una sola letra) puede no incluir la materia, así que pide el código.
+func (s *Service) porNombre(ctx context.Context, consulta, sede string) ([]Opcion, error) {
+	patron := patronDifuso(consulta)
+	if patron == "" {
+		return nil, nil
+	}
+	u := wincombo + "?opcion=asignaturaProgramadaActualmente&patron=" +
+		latin1Escape(patron) + "&variableCalculada=1&patron2=" + url.QueryEscape(sede)
+	body, _, _, err := s.HTTP.Fetch(ctx, u, 10*time.Minute)
+	if err != nil {
+		return nil, fmt.Errorf("no pude buscar la asignatura en SIRA: %w", err)
+	}
+
+	fold := textutil.Fold(consulta)
+	agg := map[string]Opcion{}
+	for _, op := range parseOpciones(body) {
+		if !strings.Contains(textutil.Fold(op.Nombre), fold) {
+			continue
+		}
+		if prev, ok := agg[op.Codigo]; ok {
+			prev.Grupos += op.Grupos
+			agg[op.Codigo] = prev
+			continue
+		}
+		agg[op.Codigo] = op
+	}
+
+	out := make([]Opcion, 0, len(agg))
+	for _, op := range agg {
+		out = append(out, op)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Nombre < out[j].Nombre })
+	if len(out) > maxOpciones {
+		out = out[:maxOpciones]
+	}
+	return out, nil
+}
+
+// patronDifuso arma un LIKE del nombre: las vocales y la n pueden llevar tilde
+// o ñ en la base, así que se reemplazan por comodines de un carácter.
+func patronDifuso(consulta string) string {
+	fold := textutil.Fold(consulta)
+	if fold == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteByte('%')
+	for _, r := range fold {
+		switch r {
+		case ' ':
+			b.WriteByte('%')
+		case 'a', 'e', 'i', 'o', 'u', 'n':
+			b.WriteByte('_')
+		default:
+			b.WriteRune(unicode.ToUpper(r))
+		}
+	}
+	b.WriteByte('%')
+	return b.String()
+}
+
+// latin1Escape codifica en ISO-8859-1, que es lo que entiende SIRA.
+func latin1Escape(s string) string {
+	b := make([]byte, 0, len(s))
+	for _, r := range s {
+		if r > 255 {
+			r = '?'
+		}
+		b = append(b, byte(r))
+	}
+	return url.QueryEscape(string(b))
+}
+
+func parseOpciones(body []byte) []Opcion {
+	seen := map[string]bool{}
+	var out []Opcion
+	for _, m := range compRe.FindAllSubmatch(body, -1) {
+		cod := strings.ToUpper(strings.TrimSpace(string(m[2])))
+		desc := textutil.Clean(string(m[3]))
+		key := cod + "|" + desc
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		nombre := desc
+		if i := strings.Index(nombre, "->"); i >= 0 {
+			nombre = strings.TrimSpace(nombre[i+2:])
+		}
+		if i := strings.Index(nombre, " Gr.:"); i >= 0 {
+			nombre = strings.TrimSpace(nombre[:i])
+		}
+		if !codeRe.MatchString(cod) || nombre == "" {
+			continue
+		}
+		out = append(out, Opcion{Codigo: cod, Nombre: nombre, Grupos: 1})
+	}
+	return out
+}
+
+// electivas busca por nombre en la lista de electivas complementarias de la sede.
+func (s *Service) electivas(ctx context.Context, sede, consulta string) ([]Opcion, error) {
+	lista, err := s.listaElectivas(ctx, sede)
+	if err != nil {
+		return nil, err
+	}
+	fold := textutil.Fold(consulta)
+	var out []Opcion
+	for _, op := range lista {
+		if strings.Contains(textutil.Fold(op.Nombre), fold) {
+			out = append(out, op)
+		}
+	}
+	return out, nil
+}
+
+// listaElectivas descarga la programación de electivas complementarias (2 MB)
+// y se queda solo con código y nombre. Se cachea por sede.
+func (s *Service) listaElectivas(ctx context.Context, sede string) ([]Opcion, error) {
+	s.mu.Lock()
+	if e, ok := s.ec[sede]; ok && s.now().Sub(e.at) < ecTTL {
+		lista := e.opciones
+		s.mu.Unlock()
+		return lista, nil
+	}
+	s.mu.Unlock()
+
+	form := url.Values{}
+	form.Set("accion", "desplegarProgramacionECDeSede")
+	form.Set("sed_codigo", sede)
+	form.Set("facultad", "1")
+	sess := s.HTTP.NewSession()
+	if _, err := sess.Get(ctx, Base+"?"+form.Encode()); err != nil {
+		return nil, fmt.Errorf("no pude consultar las electivas en SIRA: %w", err)
+	}
+	body, err := sess.PostFormLatin1(ctx, Base, form)
+	if err != nil {
+		return nil, fmt.Errorf("no pude consultar las electivas en SIRA: %w", err)
+	}
+
+	lista := parseElectivas(body)
+	s.mu.Lock()
+	s.ec[sede] = ecEntry{opciones: lista, at: s.now()}
+	s.mu.Unlock()
+	return lista, nil
+}
+
+func parseElectivas(body []byte) []Opcion {
+	doc, err := httpx.Doc(body)
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []Opcion
+	doc.Find("td").Each(func(_ int, td *goquery.Selection) {
+		cod, nombre, ok := codigoNombre(textutil.Clean(td.Text()))
+		if !ok || seen[cod] {
+			return
+		}
+		seen[cod] = true
+		out = append(out, Opcion{Codigo: cod, Nombre: nombre})
+	})
+	return out
+}
+
+func codigoNombre(s string) (codigo, nombre string, ok bool) {
+	i := strings.Index(s, "->")
+	if i < 0 {
+		return "", "", false
+	}
+	codigo = strings.ToUpper(strings.TrimSpace(s[:i]))
+	nombre = strings.TrimSpace(s[i+2:])
+	if !codeRe.MatchString(codigo) || nombre == "" {
+		return "", "", false
+	}
+	return codigo, nombre, true
+}
+
+func (s *Service) detalle(ctx context.Context, codigo, sede string, cupos bool) ([]Curso, error) {
+	accion := "desplegarFormularioConsultarProgramacion"
+	boton := "Consultar Programación Académica"
+	if cupos {
+		accion = "desplegarFormularioConsultarGeneral"
+		boton = "Consultar Estado de Cupos"
+	}
+
+	form := url.Values{}
+	form.Set("facultad", "1")
+	form.Set("sed_codigo", sede)
+	sess := s.HTTP.NewSession()
+	if _, err := sess.Get(ctx, Base+"?accion="+accion+"&"+form.Encode()); err != nil {
+		return nil, fmt.Errorf("no pude abrir el formulario de SIRA: %w", err)
+	}
+
+	form.Set("grupo", "")
+	form.Set("agp_asi_codigo", codigo)
+	form.Set("wincomboagp_asi_codigo", codigo)
+	form.Set("fac_codigo", "")
+	form.Set("una_codigo", "")
+	form.Set("pra_codigo", "")
+	form.Set("tipo_consulta", accion)
+	form.Set("accion", boton)
+	body, err := sess.PostFormLatin1(ctx, Base, form)
+	if err != nil {
+		return nil, fmt.Errorf("no pude consultar la asignatura %s en SIRA: %w", codigo, err)
+	}
+
+	if cupos {
+		return parseCupos(body)
+	}
+	return parseHorarios(body)
+}
+
+func parseHorarios(body []byte) ([]Curso, error) {
+	doc, err := httpx.Doc(body)
+	if err != nil {
+		return nil, err
+	}
+	var cursos []Curso
+	var cur *Curso
+	doc.Find("tr").Each(func(_ int, tr *goquery.Selection) {
+		cells := rowCells(tr)
+		if len(cells) == 0 {
+			return
+		}
+		if esEncabezado(cells) {
+			cod, nom, ok := codigoNombre(cells[0])
+			if !ok {
+				return
+			}
+			cursos = append(cursos, Curso{
+				Codigo:   cod,
+				Nombre:   nom,
+				Creditos: credits(cells[1]),
+				Sede:     headerSede(cells),
+			})
+			cur = &cursos[len(cursos)-1]
+			return
+		}
+		if cur == nil {
+			return
+		}
+		if len(cells) >= 9 && isDigits(cells[0]) {
+			cur.Grupos = append(cur.Grupos, Grupo{
+				Numero:  cells[2],
+				Periodo: cells[1],
+				Horario: splitFranjas(cells[4]),
+				Docente: cells[5],
+			})
+			return
+		}
+		// Fila de un programa dentro del grupo: # vacío, cupo en la columna 4.
+		if len(cells) >= 9 && isDigits(cells[3]) && cells[6] != "" {
+			if n := len(cur.Grupos); n > 0 {
+				cur.Grupos[n-1].Cupos = append(cur.Grupos[n-1].Cupos,
+					Cupo{Programa: cells[6], Otorgado: atoi(cells[3])})
+			}
+		}
+	})
+	return cursos, nil
+}
+
+func parseCupos(body []byte) ([]Curso, error) {
+	doc, err := httpx.Doc(body)
+	if err != nil {
+		return nil, err
+	}
+	var cursos []Curso
+	var cur *Curso
+	doc.Find("tr").Each(func(_ int, tr *goquery.Selection) {
+		cells := rowCells(tr)
+		if len(cells) == 0 {
+			return
+		}
+		if esEncabezado(cells) {
+			cod, nom, ok := codigoNombre(cells[0])
+			if !ok {
+				return
+			}
+			cursos = append(cursos, Curso{
+				Codigo:   cod,
+				Nombre:   nom,
+				Creditos: credits(cells[1]),
+				Sede:     headerSede(cells),
+			})
+			cur = &cursos[len(cursos)-1]
+			return
+		}
+		if cur == nil || len(cells) < 12 {
+			return
+		}
+		if isDigits(cells[0]) {
+			cur.Grupos = append(cur.Grupos, Grupo{
+				Numero:  strings.TrimSpace(strings.TrimPrefix(cells[3], "Grupo:")),
+				Periodo: cells[1],
+				Sede:    cells[2],
+				Horario: splitFranjas(cells[8]),
+				Docente: cells[9],
+				Cupos: []Cupo{{
+					Programa:    cells[7],
+					Otorgado:    atoi(cells[4]),
+					Matriculado: atoi(cells[5]),
+					Disponible:  atoi(cells[6]),
+				}},
+			})
+			return
+		}
+		// Fila de cupos de un programa dentro del mismo grupo.
+		if cells[0] == "" && isDigits(cells[4]) && cells[7] != "" {
+			if n := len(cur.Grupos); n > 0 {
+				cur.Grupos[n-1].Cupos = append(cur.Grupos[n-1].Cupos, Cupo{
+					Programa:    cells[7],
+					Otorgado:    atoi(cells[4]),
+					Matriculado: atoi(cells[5]),
+					Disponible:  atoi(cells[6]),
+				})
+			}
+		}
+	})
+	return cursos, nil
+}
+
+func rowCells(tr *goquery.Selection) []string {
+	var cells []string
+	tr.ChildrenFiltered("td, th").Each(func(_ int, td *goquery.Selection) {
+		cells = append(cells, textutil.Clean(td.Text()))
+	})
+	return cells
+}
+
+func esEncabezado(cells []string) bool {
+	if len(cells) < 2 || !strings.Contains(cells[0], "->") {
+		return false
+	}
+	c := cells[1]
+	return strings.HasPrefix(c, "Crd") || strings.HasPrefix(c, "Cred") || strings.HasPrefix(c, "Créd")
+}
+
+func headerSede(cells []string) string {
+	if len(cells) < 3 {
+		return ""
+	}
+	return strings.TrimSpace(strings.TrimPrefix(cells[2], "Sede:"))
+}
+
+func credits(s string) string {
+	if m := digitsRe.FindString(s); m != "" {
+		return m
+	}
+	return ""
+}
+
+func splitFranjas(s string) []string {
+	s = textutil.Clean(s)
+	if s == "" {
+		return nil
+	}
+	locs := franjaRe.FindAllStringIndex(s, -1)
+	if len(locs) <= 1 {
+		return []string{s}
+	}
+	out := make([]string, 0, len(locs))
+	for i, loc := range locs {
+		end := len(s)
+		if i+1 < len(locs) {
+			end = locs[i+1][0]
+		}
+		out = append(out, strings.TrimSpace(s[loc[0]:end]))
+	}
+	return out
+}
+
+func isDigits(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(strings.TrimSpace(s))
+	return n
+}
+
+// String es la respuesta que ve el agente: texto compacto.
+func (o Output) String() string {
+	var b strings.Builder
+	titulo := "Horarios SIRA"
+	if o.Cupos {
+		titulo = "Estado de cupos SIRA"
+	}
+	fmt.Fprintf(&b, "%s (sede %s)", titulo, o.Sede)
+	if o.Consulta != "" {
+		fmt.Fprintf(&b, ", consulta %q", o.Consulta)
+	}
+	b.WriteString(":\n")
+
+	if len(o.Opciones) > 0 {
+		fmt.Fprintf(&b, "Varias materias coinciden (%d):\n", len(o.Opciones))
+		for _, op := range o.Opciones {
+			fmt.Fprintf(&b, "- %s %s", op.Codigo, op.Nombre)
+			if op.Grupos > 1 {
+				fmt.Fprintf(&b, " (%d grupos)", op.Grupos)
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("Llama de nuevo la herramienta con el código exacto para ver el detalle.\n")
+	}
+
+	for _, c := range o.Cursos {
+		fmt.Fprintf(&b, "%s %s", c.Codigo, c.Nombre)
+		if c.Creditos != "" {
+			fmt.Fprintf(&b, " (%s créditos)", c.Creditos)
+		}
+		b.WriteString("\n")
+		grupos := c.Grupos
+		if len(grupos) > maxGrupos {
+			grupos = grupos[:maxGrupos]
+		}
+		for _, g := range grupos {
+			fmt.Fprintf(&b, "  Grupo %s", g.Numero)
+			if g.Periodo != "" {
+				fmt.Fprintf(&b, " — %s", g.Periodo)
+			}
+			b.WriteString("\n")
+			for _, f := range g.Horario {
+				fmt.Fprintf(&b, "    %s\n", f)
+			}
+			if g.Docente != "" {
+				fmt.Fprintf(&b, "    Docente: %s\n", g.Docente)
+			}
+			if o.Cupos {
+				renderCupos(&b, g)
+			}
+		}
+		if len(c.Grupos) > maxGrupos {
+			fmt.Fprintf(&b, "  (muestro %d de %d grupos)\n", maxGrupos, len(c.Grupos))
+		}
+	}
+
+	if len(o.Opciones) == 0 && len(o.Cursos) == 0 {
+		b.WriteString("Sin resultados.\n")
+	}
+	for _, w := range o.Advertencias {
+		fmt.Fprintf(&b, "Aviso: %s\n", w)
+	}
+	fmt.Fprintf(&b, "Fuente: %s", o.Fuente)
+	if o.ConsultadoEn != "" {
+		fmt.Fprintf(&b, " (consultado %s)", o.ConsultadoEn)
+	}
+	return b.String()
+}
+
+func renderCupos(b *strings.Builder, g Grupo) {
+	cupos := g.Cupos
+	if len(cupos) > 1 {
+		var real []Cupo
+		for _, c := range cupos {
+			// SIRA escribe "Cupo Genrico" (sin tilde) y suele dejar la fila
+			// genérica en cero; si hay filas por programa, esa no aporta.
+			if strings.HasPrefix(c.Programa, "Cupo Gen") && c.Otorgado == 0 && c.Matriculado == 0 && c.Disponible == 0 {
+				continue
+			}
+			real = append(real, c)
+		}
+		if len(real) > 0 {
+			cupos = real
+		}
+	}
+	for _, c := range cupos {
+		prog := c.Programa
+		if prog == "" {
+			prog = "general"
+		}
+		if strings.HasPrefix(prog, "Cupo Gen") {
+			prog = "Cupo Genérico"
+		}
+		fmt.Fprintf(b, "    Cupos %s: %d otorgados, %d matriculados, %d disponibles\n",
+			prog, c.Otorgado, c.Matriculado, c.Disponible)
+	}
+}

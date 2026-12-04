@@ -1,0 +1,76 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Esquemas de las herramientas (Inspector, modo estricto)
+        run: |
+          go build -o univalle-mcp .
+          npx -y @modelcontextprotocol/inspector --cli ./univalle-mcp --method tools/list --strict 2>&1 | tee inspector.txt
+          if grep -q "Schema portability" inspector.txt; then echo "El Inspector reportó problemas de portabilidad"; exit 1; fi
+
+  build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: windows, goarch: amd64, platform: win32,  ext: ".exe" }
+          - { goos: linux,   goarch: amd64, platform: linux,  ext: "" }
+          - { goos: darwin,  goarch: arm64, platform: darwin, ext: "" }
+          - { goos: darwin,  goarch: amd64, platform: darwin, ext: "" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Compilar y empaquetar
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          OUT="univalle-mcp-${VERSION}-${{ matrix.platform }}-${{ matrix.goarch }}"
+          mkdir -p bundle/server
+          go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+            -o "bundle/server/univalle-mcp${{ matrix.ext }}" .
+          jq --arg v "$VERSION" --arg p "${{ matrix.platform }}" \
+            '.version=$v | .compatibility.platforms=[$p]' manifest.json > bundle/manifest.json
+          npx -y @anthropic-ai/mcpb pack bundle "${OUT}.mcpb"
+          sha256sum "${OUT}.mcpb" > "${OUT}.mcpb.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundle-${{ matrix.platform }}-${{ matrix.goarch }}
+          path: |
+            *.mcpb
+            *.sha256
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true

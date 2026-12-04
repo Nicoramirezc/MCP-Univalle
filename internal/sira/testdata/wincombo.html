@@ -1,0 +1,867 @@
+<body onLoad="if (!opener) window.close()"><script>window.INCLUIR_CODIGO = false;</script><script src="/sra/paquetes/herramientas/funciones.js" language='JavaScript'></script>
+<link rel="stylesheet" href="/sra/paquetes/gui/temas/univalleRojoAmarillo/estilos.css" type="text/css">
+    <script language="JavaScript">
+     <!--
+     function pasaparam(table_id, table_nombre, variable) {
+         var campo_b = variable;
+         campo_b++;
+         opener.document.forma.elements[variable].value = table_id;
+         opener.document.forma.elements[campo_b].value = table_nombre;
+         opener.document.forma.elements[campo_b].focus();
+         window.close();
+     }
+
+     // Variante especfica para programas: adems de cdigo y nombre, retorna facultad
+     function pasaparamPrograma(table_id, table_nombre, table_facultad, variable) {
+         var campo_b = variable;
+         campo_b++;
+         // set hidden id
+         opener.document.forma.elements[variable].value = table_id;
+         // set visible description (con o sin cdigo)
+         var visibleInput = opener.document.forma.elements[campo_b];
+         var mostrar = (window.INCLUIR_CODIGO === true) ? (table_id + '  ' + table_nombre) : table_nombre;
+         visibleInput.value = mostrar;
+         // intentar llenar el campo de facultad asociado si existe: nombre = 'facultad_' + nombre del input visible
+         var facultadFieldName = 'facultad_' + (visibleInput && visibleInput.name ? visibleInput.name : '');
+         if (facultadFieldName && opener.document.forma[facultadFieldName]) {
+             opener.document.forma[facultadFieldName].value = table_facultad;
+         }
+         visibleInput.focus();
+         window.close();
+     }
+
+
+     // Esta función sirve para tablas con llave primaria de 2 atributos
+     function pasaparam_tableComp(table_id, table_id_two, table_nombre, variable ) {
+         var campo_b = variable;
+         campo_b++;
+         campo_b1 = campo_b+1;
+         opener.document.forma.elements[variable].value = table_id;
+         opener.document.forma.elements[campo_b].value = table_id_two;
+         opener.document.forma.elements[campo_b1].value = table_nombre;
+         opener.document.forma.elements[campo_b1].focus();
+         window.close();
+     }
+
+
+     // Esta función sirve para tablas con llave primaria de 3 atributos
+     function pasaparam3(id_1, id_2, id_3, descripcion, posicion_real ) {
+        var posicion = posicion_real-2;
+    //       var posicion_0= posicion-2;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     function pasaparam3Despues(id_1, id_2, id_3, descripcion, posicion ) {
+    //  var posicion = posicion_real-2;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        posicion++;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_2;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+     //Crhistian Muñoz 2007-03-12 Originado para obtener informacion de case empresa, que ya estaba digitada en el maestro y ponerla en el formulario de inscripcion respectivo para no volver a digitarla
+     //Utilizado en el formulario fm_AspirantepregradoAdmisionesDigitador_admonCORTO.php
+     function pasaparam5Despues(id_1, id_2, id_3, id_4, id_5,descripcion, posicion ) {
+    //  var posicion = posicion_real-2;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        posicion++;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_2;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_5;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+//Funcion para validar los campos fecha inicio y fecha final de  Período Proceso por Programa Académico Sede
+    // Dependiendo de las fechas suministradas en el formulario del periodo academico. Karina V. 2020
+
+function pasaparam2DespuesSede(pea_codigo, pea_nombre, tpa_nombre, fechaI_pre, fechaF_pre, fechaI_pos,fechaF_pos,pea_tipoprograma, descripcion,posicion ) {
+   console.log(pea_codigo);
+   console.log(pea_tipoprograma);
+        var pps_pas_pra_codigo = opener.document.forma.pps_pas_pra_codigo.value;
+        var codPro=pps_pas_pra_codigo.charAt(0)
+        
+        //Se agrega validacion del tipo de programa seleccionado. Karina V. Mayo 2020
+        //0:Pregrado  1:Posgrado  2:Mixto
+        
+        //pregado
+        if(codPro=='2' || codPro=='3'){
+            if(pea_tipoprograma=='0' || pea_tipoprograma=='2')
+            {
+                 opener.document.forma.pps_fecha_inicio.value =fechaI_pre ;
+                 opener.document.forma.pps_fecha_finalizacion.value =fechaF_pre ;
+            }
+            else{
+                    alert('El periodo seleccionado no esta parametrizado para programas de Pregrado.');
+                    window.close(); 
+                    exit();
+                    opener.document.forma.elements[posicion].focus();
+                    
+            }
+        }
+        //posgrado
+        if(codPro=='5' || codPro=='7' || codPro=='9'){
+        
+            if(pea_tipoprograma=='1' || pea_tipoprograma=='2')
+            {
+                 opener.document.forma.pps_fecha_inicio.value =fechaI_pos ;
+                 opener.document.forma.pps_fecha_finalizacion.value =fechaF_pos ;
+            }
+            else{
+                    alert('El periodo seleccionado no esta parametrizado para programas de Posgrado.');
+                    window.close(); 
+                    exit();
+                    opener.document.forma.elements[posicion].focus();
+                    
+            }
+            
+        }
+    
+        
+        opener.document.forma.elements[posicion].value =pea_codigo ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        posicion++;
+        posicion++;
+        opener.document.forma.elements[posicion].value = pea_nombre;
+
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+     
+//Crhistian Munoz
+function pasaparam2Despues(id_1, id_2, descripcion, posicion ) {
+    //       var posicion = posicion_real-2;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        posicion++;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_2;
+
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     //Crhistian Munoz para el wincombo utilizado en la solicitud de certificados
+   function pasaparam7Despues(id_1, id_2, id_3, id_4, id_5, id_6, id_7, id_8, id_9, id_10, id_11, id_12,id_13,descripcion, posicion ) {
+
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        posicion++;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_2;
+
+        //opener.document.forma.elements[posicion].value =id_1 ;
+        //posicion++;
+        //opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_5;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_6;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_7;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_8;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_9;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_10;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_11;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_12;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_13;
+
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     // Esta función sirve para tablas con llave primaria de 6 atributos
+     function pasaparam6(id_1, id_2, id_3, id_4, id_5, id_6, descripcion, posicion_real )
+	 {
+        var posicion = posicion_real-5;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_5;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_6;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+//Diana Valencia[R20200708][2020/07/08]
+    function pasaparamCandidato(id_1, id_2, id_3, id_4, id_5, id_6, descripcion, SNIES, posicion_real )
+     {
+        var posicion = posicion_real-5;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_5;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_6;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.can_snies_original_icfes.value = SNIES;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+/**
+ * Permite ingresar el codigo del programa academico en los reportes de foxPro
+ * Coloca los datos de codigo del estudiante, codigo del plan, sede y jornada en el formulario
+ * @author John R.Q.
+ * @since 
+ * @modiffied 2007-20-03
+ * Formularios que lo usan: Consultar Carpeta=> Generar Archivo Certificado Visual Fox Pro
+ */
+     function pasaparamFox(id_0, id_1, id_2, id_3, id_4, descripcion, posicion )
+     {
+	posicion--;
+	opener.document.forma.elements[posicion].value = id_1+'-'+id_2;
+        posicion--;
+	opener.document.forma.elements[posicion].value = id_4;
+        posicion--;
+	opener.document.forma.elements[posicion].value = id_3;
+        posicion--;
+	opener.document.forma.elements[posicion].value = id_2;
+        posicion--;
+	opener.document.forma.elements[posicion].value = id_1;
+        posicion--;
+	opener.document.forma.elements[posicion].value = id_0;
+        window.close();
+     }
+     
+     // Esta función sirve para pasar 8 parametros cuando se hace necesario
+     function pasaparam8(id_1, id_2, id_3, id_4, id_5, id_6, id_7,id_8, descripcion, observacion, posicion_real )
+     {
+        var posicion = posicion_real-7;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_5;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_6;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_7;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_8;
+        posicion++;        
+        opener.document.forma.elements[posicion].value = descripcion;
+        if(observacion != ''){
+            opener.document.forma.est_observacion.value = observacion;
+        }
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+     // Esta función sirve para tablas con llave primaria de 7 atributos
+     function pasaparam7(id_1, id_2, id_3, id_4, id_5, id_6, id_7, descripcion, posicion_real )
+	 {
+        var posicion = posicion_real-6;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_5;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_6;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_7;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     // Esta función sirve para tablas con llave primaria de 5 atributos
+     function pasaparam5(id_1, id_2, id_3, id_4, id_5, descripcion, posicion_real ) {
+        var posicion = posicion_real-4;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_5;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+
+     // Esta función sirve para pasar 2 parametros a traves de un wincombo
+     function pasaparam2(id_1, id_2, descripcion, posicion_real ) {
+        var posicion = posicion_real-1;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     // Esta función sirve para tablas con llave primaria de 4 atributos
+     function pasaparam4(id_1, id_2, id_3, id_4, descripcion, posicion_real )
+	 {
+        var posicion = posicion_real-3;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     // Esta pre_tia_codigo,pre_coa_codigo,pre_creditos,asi_codigo
+
+	 function pasaparam_asignaturaResolucionDelEstudianteParaEquivalencias(id_1, id_2, id_3, id_4, descripcion, posicion_real )
+	 {
+		var posicion_asi_codigo = posicion_real;
+        opener.document.forma.elements[posicion_asi_codigo].value =id_4 ;
+
+		posicion_real++;
+		var posicion_descripcion = posicion_real;
+        opener.document.forma.elements[posicion_descripcion].value = descripcion;
+
+		posicion_real++;posicion_real++;
+		var posicion_pre_tia_codigo = posicion_real;
+        opener.document.forma.elements[posicion_pre_tia_codigo].value =id_1 ;
+
+		posicion_real++;
+		var posicion_pre_coa_codigo = posicion_real;
+        opener.document.forma.elements[posicion_pre_coa_codigo].value =id_2 ;
+
+		posicion_real++;
+		var posicion_pre_creditos = posicion_real;
+        opener.document.forma.elements[posicion_pre_creditos].value = id_3;
+
+        posicion_real++;
+		opener.document.forma.elements[posicion_real].focus();
+        window.close();
+     }
+
+     // Esta función sirve para pasar 3 parametros a traves de un wincombo
+     function pasa3parametros(id_1, id_2, id_3, descripcion, posicion_real )
+	 {
+        var posicion = posicion_real+1;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     // Esta función sirve para pasar 1 parametro a traves de un wincombo
+     function pasa1parametro(id_1, descripcion, posicion_real ) {
+        var posicion = posicion_real+6;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+     // Función para pasar 5 parametros en el formulario de ingreso de Graduados Avanzado,
+     // para los datos de la Resolución y de las actas si es una sola, si son más debe escogerlas del Wincombo de acta.
+     // Diego Fernando Reyes Alegrias.
+     // 2004-09-28
+     function pasaparam6_resolucion(id_1, id_2, id_3, id_4, id_5, id_6, numfilas, posicion_real )
+	 {
+        var campo = 2;
+        campo--;
+        campo--;
+        opener.document.forma.elements[campo].value = id_1;
+        campo++;
+        opener.document.forma.elements[campo].value = id_2;
+        if ( numfilas <= 1 )
+        {
+            campo++;
+            campo++;
+            opener.document.forma.elements[campo].value = id_3;
+            campo++;
+            opener.document.forma.elements[campo].value = id_4;
+            campo++;
+            campo++;
+            opener.document.forma.elements[campo].value = id_5;
+            campo++;
+            opener.document.forma.elements[campo].value = id_6;
+        }
+        opener.document.forma.elements[campo].focus();
+        window.close();
+     }
+
+     // Función para pasar 3 parametros en el formulario de ingreso de Graduados Avanzado, para los datos del ACTA.
+     // Diego Fernando Reyes Alegrias.
+     // 2004-09-28
+     function pasaparam3_acta(id_1, id_2, id_3, id_4, posicion_real )
+	 {
+        var campo = 3;
+        opener.document.forma.elements[campo].value = id_1;
+        campo++;
+        opener.document.forma.elements[campo].value = id_2;
+        campo++;
+        campo++;
+        opener.document.forma.elements[campo].value = id_3;
+        campo++;
+        opener.document.forma.elements[campo].value = id_4;
+        opener.document.forma.elements[campo].focus();
+        window.close();
+     }
+
+    function pasaparamTalentosSubDivisionPolitica(id_1, id_2, id_3, descripcion, posicion_real ) 
+     {
+        var posicion = posicion_real;
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion = parseInt(posicion)+8;
+        //alert(posicion);
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion = parseInt(posicion)-8;
+        opener.document.forma.elements[posicion].value = descripcion;
+        posicion = parseInt(posicion)+9;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+     
+     function pasaparamEstudianteRestringidoGrado (id_1, id_2, id_3, id_4, id_5,id_6,id_7, descripcion, posicion_real ) 
+     {
+        var campo = 0;
+        opener.document.forma.elements[campo].value =id_1 ;
+        campo++;
+        opener.document.forma.elements[campo].value =id_2 ;
+        campo++;
+        opener.document.forma.elements[campo].value = descripcion;
+        campo++;
+        campo++;
+        opener.document.forma.elements[campo].value = id_3;
+        campo++;
+        opener.document.forma.elements[campo].value = id_7;
+        campo++;
+        
+        opener.document.forma.elements[campo].value = id_4;
+        campo++;
+        opener.document.forma.elements[campo].value = id_5;
+        campo++;
+        opener.document.forma.elements[campo].value = id_6;
+        opener.document.forma.elements[campo].focus();
+        window.close();
+     }
+
+       function pasaparam2DespuesTipoPrograma(id_1, id_2, id_3, id_4, descripcion, posicion_real) {
+        var posicion = posicion_real-3;
+        var pra_origen = opener.document.forma.hia_pra_codigo.value;
+        var codigo_programa_origen=pra_origen.charAt(0);
+        var codigo_programa_destino=id_1.charAt(0);
+
+        //pregado
+        if(codigo_programa_origen== 2 || codigo_programa_origen== 3){
+            if(codigo_programa_destino != 2 && codigo_programa_destino != 3){
+                    alert('El programa de destino debe ser de pregrado.');
+                    window.close(); 
+                    exit();
+                    opener.document.forma.elements[posicion].focus();
+    }
+}
+
+        //Posgrado
+        if(codigo_programa_origen== 5 || codigo_programa_origen== 7 || codigo_programa_origen== 9){
+            if(codigo_programa_destino != 5 && codigo_programa_destino != 7 && codigo_programa_destino != 9){
+                    alert('El programa de destino debe ser de posgrado.');
+                    window.close(); 
+                    exit();
+                    opener.document.forma.elements[posicion].focus(); 
+    }
+}
+
+
+        opener.document.forma.elements[posicion].value =id_1 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value =id_2 ;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_3;
+        posicion++;
+        opener.document.forma.elements[posicion].value = id_4;
+        posicion++;
+        opener.document.forma.elements[posicion].value = descripcion;
+        opener.document.forma.elements[posicion].focus();
+        window.close();
+     }
+
+      document.onkeydown = cerrarVentanaTeclaEscape;
+     -->
+    </script>
+     <table border="1" cellspacing="2" cellpadding="0" width="100%" bgcolor="#e04e4f" align="center">
+       <tr>
+         <td bgcolor="#F9EDDB">
+           <table width="100%" border="0" cellpadding="0" cellspacing="2">
+             <tr bgcolor="#F9EDDB">
+               <td align='center' class="encabezado1">Asignaturas programadas en el periodo activo del proceso de Programación Académica</td>
+               <td background="/sra/paquetes/gui/temas/univalleRojoAmarillo/imagenes/adornoForma.jpg" class="encabezado1" width="34">&nbsp;</td>
+             </tr>
+           </table>
+         </td>
+       </tr>
+       <tr>
+         <td bgcolor="#FFFFFF">
+           <table width="100%" border="0" cellpadding="0" cellspacing="2">
+             <tr>
+               <td align="center" width="12" bgcolor="white"><a class="normalNegro"></a></td><td align="center" width="50" bgcolor=""><a class="normalNegroB">Código Asignatura</a></td><td align="center" width="300" bgcolor=""><a class="normalNegroB">Nombre Asignatura</a></td><td align="center" width="10" bgcolor=""><a class="normalNegroB">Grupo</a></td><td align="center" width="10" bgcolor=""><a class="normalNegroB">Periodo</a></td><td align="center" width="10" bgcolor=""><a class="normalNegroB">Sede Asignatura</a></td><td align="center" width="20" bgcolor=""><a class="normalNegroB">Responsable Asignatura</a></td><td align="center" width="50" bgcolor=""><a class="normalNegroB">Periodo Académico</a></td>
+             </tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 05 Periodo: 202608041 Sede: 00','1')">111022C</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 05 Periodo: 202608041 Sede: 00','1')">CÁLCULO MULTIVARIABLE</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 05 Periodo: 202608041 Sede: 00','1')">05</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 05 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 05 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 05 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 05 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#FFFFFF'>
+           <td align="left" bgcolor='#FFFFFF' width="5%"></td>
+        
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">111022C</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">CÁLCULO MULTIVARIABLE</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">08</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111052M','111052M -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">111052M</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111052M','111052M -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">CÁLCULO III</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111052M','111052M -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">01</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111052M','111052M -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111052M','111052M -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111052M','111052M -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111052M','111052M -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#FFFFFF'>
+           <td align="left" bgcolor='#FFFFFF' width="5%"></td>
+        
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','417021C','417021C -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">417021C</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','417021C','417021C -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">CÁLCULO III</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','417021C','417021C -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">01</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','417021C','417021C -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','417021C','417021C -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','417021C','417021C -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">417</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','417021C','417021C -> CÁLCULO III Gr.: 01 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">111018C</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">CÁLCULO II</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">01</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#FFFFFF'>
+           <td align="left" bgcolor='#FFFFFF' width="5%"></td>
+        
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 03 Periodo: 202608041 Sede: 00','1')">111014C</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 03 Periodo: 202608041 Sede: 00','1')">CÁLCULO II</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 03 Periodo: 202608041 Sede: 00','1')">03</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 03 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 03 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 03 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 03 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111010C','111010C -> CÁLCULO I Gr.: 01 Periodo: 202608041 Sede: 00','1')">111010C</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111010C','111010C -> CÁLCULO I Gr.: 01 Periodo: 202608041 Sede: 00','1')">CÁLCULO I</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111010C','111010C -> CÁLCULO I Gr.: 01 Periodo: 202608041 Sede: 00','1')">01</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111010C','111010C -> CÁLCULO I Gr.: 01 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111010C','111010C -> CÁLCULO I Gr.: 01 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111010C','111010C -> CÁLCULO I Gr.: 01 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111010C','111010C -> CÁLCULO I Gr.: 01 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#FFFFFF'>
+           <td align="left" bgcolor='#FFFFFF' width="5%"></td>
+        
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">111014C</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">CÁLCULO II</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">02</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 12 Periodo: 202608041 Sede: 00','1')">111021C</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 12 Periodo: 202608041 Sede: 00','1')">CÁLCULO MONOVARIABLE</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 12 Periodo: 202608041 Sede: 00','1')">12</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 12 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 12 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 12 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 12 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#FFFFFF'>
+           <td align="left" bgcolor='#FFFFFF' width="5%"></td>
+        
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 07 Periodo: 202608041 Sede: 00','1')">111021C</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 07 Periodo: 202608041 Sede: 00','1')">CÁLCULO MONOVARIABLE</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 07 Periodo: 202608041 Sede: 00','1')">07</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 07 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 07 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 07 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 07 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 19 Periodo: 202608041 Sede: 00','1')">111021C</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 19 Periodo: 202608041 Sede: 00','1')">CÁLCULO MONOVARIABLE</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 19 Periodo: 202608041 Sede: 00','1')">19</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 19 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 19 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 19 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 19 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#FFFFFF'>
+           <td align="left" bgcolor='#FFFFFF' width="5%"></td>
+        
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">111014C</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">CÁLCULO II</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">01</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111014C','111014C -> CÁLCULO II Gr.: 01 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 09 Periodo: 202608041 Sede: 00','1')">111022C</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 09 Periodo: 202608041 Sede: 00','1')">CÁLCULO MULTIVARIABLE</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 09 Periodo: 202608041 Sede: 00','1')">09</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 09 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 09 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 09 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111022C','111022C -> CÁLCULO MULTIVARIABLE Gr.: 09 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#FFFFFF'>
+           <td align="left" bgcolor='#FFFFFF' width="5%"></td>
+        
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">111018C</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">CÁLCULO II</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">02</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#FFFFFF' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111018C','111018C -> CÁLCULO II Gr.: 02 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr><tr bgcolor='#CCCCCC'>
+           <td align="left" bgcolor='#CCCCCC' width="5%"></td>
+        
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">111021C</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="300"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">CÁLCULO MONOVARIABLE</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">08</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">202608041</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="10"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">00</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="20"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">111</a></td>
+			
+   				<td align="center" bgcolor='#CCCCCC' class="normalNegro" width="50"><a href="#" Onclick="pasaparam_tableComp('00','111021C','111021C -> CÁLCULO MONOVARIABLE Gr.: 08 Periodo: 202608041 Sede: 00','1')">AGOSTO/2026 - DICIEMBRE/2026</a></td>
+			</tr>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                    <br><br>
+        <table border="0" cellspacing="0" cellpadding="0" bgcolor="#FFFFFF" align="center">
+          <tr>
+        <td class="normalNegroB">1&nbsp;</td>
+                    <td align="center">
+                        <a
+                        href="wincombo.php?&ID=ID&db_conexion=&patron=%C_LC_L_%&patron2=00&patron3=&patron4=&patron5=&patron6=&patron7=&patron8=&patron9=&opcion=asignaturaProgramadaActualmente&min=15&variableCalculada=1&numeroRegistros=56">
+                        <span class="normalRojoB"><u>2</u>&nbsp;</span>
+                        </a>
+                    </td>
+                
+                    <td align="center">
+                        <a
+                        href="wincombo.php?&ID=ID&db_conexion=&patron=%C_LC_L_%&patron2=00&patron3=&patron4=&patron5=&patron6=&patron7=&patron8=&patron9=&opcion=asignaturaProgramadaActualmente&min=30&variableCalculada=1&numeroRegistros=56">
+                        <span class="normalRojoB"><u>3</u>&nbsp;</span>
+                        </a>
+                    </td>
+                
+                    <td align="center">
+                        <a
+                        href="wincombo.php?&ID=ID&db_conexion=&patron=%C_LC_L_%&patron2=00&patron3=&patron4=&patron5=&patron6=&patron7=&patron8=&patron9=&opcion=asignaturaProgramadaActualmente&min=45&variableCalculada=1&numeroRegistros=56">
+                        <span class="normalRojoB"><u>4</u>&nbsp;</span>
+                        </a>
+                    </td>
+                
+                <td align="center">
+                   <a
+                     href="wincombo.php?&ID=ID&db_conexion=&patron=%C_LC_L_%&patron2=00&patron3=&patron4=&patron5=&patron6=&patron7=&patron8=&patron9=&min=15&opcion=asignaturaProgramadaActualmente&variableCalculada=1&numeroRegistros=56">
+                     <img src="/sra/paquetes/gui/temas/univalleRojoAmarillo/imagenes/iconos/gif/boton_siguiente.gif" title="SIGUIENTE" border="0">
+                   </a>
+                </td>
+            </tr>
+            <tr align="center">
+                <table align="center">
+                  <tr>
+                     <td class="miniRojo">Total Registros: 56</td>
+                  </tr>
+                </table>
+            </tr>
+
+            </tr>
+        </table>
+
+        <table border="0" cellspacing="0" cellpadding="0" width="400" bgcolor="#FFFFFF" align="center">
+            <tr>
+                <br>
+                <td align="center"><input type="Button" class='botonForma' value="Cerrar Ventana" title="Cerrar
+                  Ventana" OnClick="cerrar();">
+                </td>
+            </tr>
+        </table>
+        

@@ -1,0 +1,35 @@
+{
+  "manifest_version": "0.2",
+  "name": "univalle-mcp",
+  "display_name": "Univalle",
+  "version": "0.1.0",
+  "description": "Menú del Restaurante Universitario, directorio, horarios y cupos de la Universidad del Valle.",
+  "author": { "name": "TU NOMBRE" },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/univalle-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/server/univalle-mcp",
+      "args": []
+    }
+  },
+  "tools": [
+    {
+      "name": "restaurante_menu",
+      "description": "Menú del almuerzo del Restaurante Universitario (hoy, mañana, un día o una fecha)."
+    },
+    {
+      "name": "directorio_buscar",
+      "description": "Busca personas, dependencias, edificios o números de urgencia y devuelve su ficha completa."
+    },
+    {
+      "name": "horarios_buscar",
+      "description": "Horarios de una asignatura por código o nombre: grupos, franjas, salón y docente (incluye electivas complementarias)."
+    },
+    {
+      "name": "cupos_consultar",
+      "description": "Cupos otorgados, matriculados y disponibles por grupo y programa de una asignatura."
+    }
+  ],
+  "compatibility": { "platforms": ["win32"] }
+}
