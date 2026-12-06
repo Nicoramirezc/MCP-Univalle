@@ -161,6 +161,12 @@ func (c *Client) Fetch(ctx context.Context, rawURL string, ttl time.Duration) (b
 		return e.body, e.at, false, nil
 	}
 
+	diskBody, diskAt, onDisk := diskLoad(key)
+	if onDisk && time.Since(diskAt) < ttl {
+		c.memo(key, diskBody, diskAt)
+		return diskBody, diskAt, false, nil
+	}
+
 	b, err := c.send(ctx, c.hc, func() (*http.Request, error) {
 		return http.NewRequestWithContext(ctx, http.MethodGet, key, nil)
 	})
@@ -169,17 +175,34 @@ func (c *Client) Fetch(ctx context.Context, rawURL string, ttl time.Duration) (b
 			c.logf("no pude actualizar %s (%v); uso copia anterior", key, err)
 			return e.body, e.at, true, nil
 		}
+		if onDisk {
+			c.logf("no pude actualizar %s (%v); uso copia en disco", key, err)
+			c.memo(key, diskBody, diskAt)
+			return diskBody, diskAt, true, nil
+		}
 		return nil, time.Time{}, false, err
+	}
+	if len(b) == 0 && onDisk {
+		// El servidor respondió vacío: conservar lo guardado.
+		c.memo(key, diskBody, diskAt)
+		return diskBody, diskAt, true, nil
 	}
 
 	now := time.Now()
+	if len(b) > 0 {
+		diskSave(key, b, now)
+	}
+	c.memo(key, b, now)
+	return b, now, false, nil
+}
+
+func (c *Client) memo(key string, body []byte, at time.Time) {
 	c.cacheMu.Lock()
 	if len(c.cache) >= maxCacheItems {
 		c.cache = map[string]cacheEntry{}
 	}
-	c.cache[key] = cacheEntry{body: b, at: now}
+	c.cache[key] = cacheEntry{body: body, at: at}
 	c.cacheMu.Unlock()
-	return b, now, false, nil
 }
 
 // Session mantiene cookies entre peticiones. El buscador del directorio

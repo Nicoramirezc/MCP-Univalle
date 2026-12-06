@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -27,10 +28,16 @@ import (
 var version = "dev"
 
 const instructions = `Información pública de la Universidad del Valle (Cali, Colombia).
+
+REGLA OBLIGATORIA: para cualquier pregunta sobre la Universidad del Valle (menú, directorio, personas, dependencias, edificios, urgencias, horarios, cupos, calendario académico, reglamento estudiantil, fechas de matrícula o de clases) usa SIEMPRE estas herramientas. No uses búsqueda web ni el navegador, y no abras los enlaces que devuelven: el MCP ya descarga e interpreta las páginas y los PDF. Si una herramienta falla, reintenta cambiando la consulta (código en vez de nombre, otra sede, sin_pdf, otro nivel) y explica el error; nunca recurras a la web.
+
 - restaurante_menu: almuerzo del Restaurante Universitario.
 - directorio_buscar: contacto de personas, dependencias, edificios y números de urgencia.
 - horarios_buscar: horarios de una asignatura (incluye electivas complementarias).
 - cupos_consultar: cupos otorgados, matriculados y disponibles por grupo.
+- calendario_academico: calendarios y fechas oficiales (resolución vigente y texto de los PDF); también una resolución concreta por número y año.
+- planear_horario: combinaciones de grupos sin choques para varias materias.
+- reglamento_consultar: artículos del reglamento estudiantil (pregrado y posgrado; si no indicas nivel, consulta ambos).
 Los datos vienen de páginas oficiales y pueden estar desactualizados: cita la fuente y los avisos que devuelva la herramienta.`
 
 // Los esquemas de entrada se escriben a mano (en vez de generarlos desde los
@@ -228,6 +235,7 @@ func main() {
 		return result(out.String(), false), nil
 	})
 
+	registerExtra(server, httpc, siraSvc)
 	logger.Printf("iniciado (versión %s)", version)
 	if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil {
 		logger.Printf("el servidor terminó con error: %v", err)
@@ -244,6 +252,9 @@ func probe(ctx context.Context, h *httpx.Client, rawURL, savePath string) error 
 	}
 	fmt.Printf("Descargados %d bytes de %s\n", len(body), rawURL)
 	if savePath != "" {
+		if err := os.MkdirAll(filepath.Dir(savePath), 0o755); err != nil {
+			return err
+		}
 		if err := os.WriteFile(savePath, body, 0o644); err != nil {
 			return err
 		}
@@ -257,12 +268,18 @@ func probe(ctx context.Context, h *httpx.Client, rawURL, savePath string) error 
 			return nil
 		}
 		fmt.Printf("Menú: semana %s a %s\n", sem.Desde, sem.Hasta)
+		for _, n := range menu.ParseNovedades(body) {
+			fmt.Printf("  Novedad: %s -> %s\n", n.Titulo, n.URL)
+		}
 		for _, d := range sem.Dias {
 			fmt.Printf("  %-14s %-10s %v\n", d.Dia, d.Fecha, d.Menu)
 		}
 		return nil
 	}
 
+	if probeExtra(os.Stdout, rawURL, body) {
+		return nil
+	}
 	title, campos := directorio.ParseDetail(body)
 	fmt.Printf("Título: %q\nCampos (%d):\n", title, len(campos))
 	for _, c := range campos {

@@ -3,7 +3,7 @@
   "name": "univalle-mcp",
   "display_name": "Univalle",
   "version": "0.1.0",
-  "description": "Menú del Restaurante Universitario, directorio, horarios y cupos de la Universidad del Valle.",
+  "description": "Menú del Restaurante Universitario, directorio, horarios, cupos, calendario académico, planeador de horarios y reglamento estudiantil de la Universidad del Valle.",
   "author": { "name": "TU NOMBRE" },
   "server": {
     "type": "binary",
@@ -16,7 +16,7 @@
   "tools": [
     {
       "name": "restaurante_menu",
-      "description": "Menú del almuerzo del Restaurante Universitario (hoy, mañana, un día o una fecha)."
+      "description": "Menú del almuerzo del Restaurante Universitario (hoy, mañana, un día o una fecha) y novedades del servicio."
     },
     {
       "name": "directorio_buscar",
@@ -29,6 +29,18 @@
     {
       "name": "cupos_consultar",
       "description": "Cupos otorgados, matriculados y disponibles por grupo y programa de una asignatura."
+    },
+    {
+      "name": "calendario_academico",
+      "description": "Calendarios académicos según las resoluciones del Consejo Académico: resolución vigente, modificaciones y fechas del PDF."
+    },
+    {
+      "name": "planear_horario",
+      "description": "Combinaciones de grupos sin choques de horario para varias asignaturas, con condiciones (días libres, horas, docentes, cupos)."
+    },
+    {
+      "name": "reglamento_consultar",
+      "description": "Busca artículos del reglamento estudiantil; sin nivel consulta pregrado y posgrado."
     }
   ],
   "compatibility": { "platforms": ["win32"] }

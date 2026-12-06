@@ -78,6 +78,8 @@ func (s *Semana) tieneFechas() bool {
 
 // Output es lo que devuelve la herramienta restaurante_menu.
 type Output struct {
+	Novedades []Novedad `json:"novedades,omitempty"`
+
 	FechaConsultada string       `json:"fecha_consultada,omitempty"`
 	Dia             string       `json:"dia,omitempty"`
 	Menu            []Componente `json:"menu,omitempty"`
@@ -314,6 +316,7 @@ func (s *Service) Menu(ctx context.Context, fecha string) (Output, error) {
 			"No pude actualizar la página; estos datos son de una consulta anterior.")
 	}
 
+	out.Novedades = ParseNovedades(body)
 	sem, perr := Parse(body)
 	if perr != nil {
 		out.Advertencias = append(out.Advertencias,
@@ -412,6 +415,19 @@ func (o Output) String() string {
 	}
 	for _, w := range o.Advertencias {
 		b.WriteString("Aviso: " + w + "\n")
+	}
+	if len(o.Novedades) > 0 {
+		b.WriteString("Novedades publicadas en la página (pueden ser antiguas; revisa el título):\n")
+		for _, n := range o.Novedades {
+			fmt.Fprintf(&b, "- %s", n.Titulo)
+			if n.Resumen != "" {
+				fmt.Fprintf(&b, ": %s", n.Resumen)
+			}
+			if n.URL != "" {
+				fmt.Fprintf(&b, " (%s)", n.URL)
+			}
+			b.WriteString("\n")
+		}
 	}
 	fmt.Fprintf(&b, "Fuente: %s", o.Fuente)
 	if o.ConsultadoEn != "" {
