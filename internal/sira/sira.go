@@ -139,9 +139,12 @@ func (s *Service) buscar(ctx context.Context, consulta, sede string, cupos bool)
 		return out, fmt.Errorf("sede no válida %q: usa el código de 2 dígitos (00 = CALI)", sede)
 	}
 
-	opts, err := s.resolver(ctx, out.Consulta, sede)
+	opts, aviso, err := s.resolver(ctx, out.Consulta, sede)
 	if err != nil {
 		return out, err
+	}
+	if aviso != "" {
+		out.Advertencias = append(out.Advertencias, aviso)
 	}
 	if len(opts) == 0 {
 		out.Advertencias = append(out.Advertencias,
@@ -179,19 +182,25 @@ func normalizarSede(sede string) string {
 }
 
 // resolver convierte lo que escribió el usuario en uno o varios códigos.
-func (s *Service) resolver(ctx context.Context, consulta, sede string) ([]Opcion, error) {
+func (s *Service) resolver(ctx context.Context, consulta, sede string) ([]Opcion, string, error) {
 	if codeRe.MatchString(consulta) {
-		return []Opcion{{Codigo: strings.ToUpper(consulta)}}, nil
+		return []Opcion{{Codigo: strings.ToUpper(consulta)}}, "", nil
 	}
 	opts, err := s.porNombre(ctx, consulta, sede)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(opts) > 0 {
-		return opts, nil
+		return opts, "", nil
 	}
 	// No está en la programación regular: buscar en electivas complementarias.
-	return s.electivas(ctx, sede, consulta)
+	opts, err = s.electivas(ctx, sede, consulta)
+	if err != nil {
+		// Las electivas son un complemento: si fallan, la búsqueda principal
+		// sigue siendo válida y se avisa en vez de abortar con un error.
+		return nil, err.Error(), nil
+	}
+	return opts, "", nil
 }
 
 // porNombre consulta el buscador del SIRA con un patrón difuso y filtra por
@@ -327,10 +336,9 @@ func (s *Service) listaElectivas(ctx context.Context, sede string) ([]Opcion, er
 	form.Set("accion", "desplegarProgramacionECDeSede")
 	form.Set("sed_codigo", sede)
 	form.Set("facultad", "1")
+	// El POST solo basta: el GET previo devolvía una sesión que hacía que SIRA
+	// cerrara la descarga grande con EOF.
 	sess := s.HTTP.NewSession()
-	if _, err := sess.Get(ctx, Base+"?"+form.Encode()); err != nil {
-		return nil, fmt.Errorf("no pude consultar las electivas en SIRA: %w", err)
-	}
 	body, err := sess.PostFormLatin1(ctx, Base, form)
 	if err != nil {
 		return nil, fmt.Errorf("no pude consultar las electivas en SIRA: %w", err)
@@ -350,8 +358,10 @@ func parseElectivas(body []byte) []Opcion {
 	}
 	seen := map[string]bool{}
 	var out []Opcion
-	doc.Find("td").Each(func(_ int, td *goquery.Selection) {
-		cod, nombre, ok := codigoNombre(textutil.Clean(td.Text()))
+	// El nombre va en un <font> dentro de la celda; leer todo el <td> arrastra
+	// la tabla completa y convierte el nombre en un texto enorme.
+	doc.Find("td > font").Each(func(_ int, f *goquery.Selection) {
+		cod, nombre, ok := codigoNombre(textutil.Clean(f.Text()))
 		if !ok || seen[cod] {
 			return
 		}

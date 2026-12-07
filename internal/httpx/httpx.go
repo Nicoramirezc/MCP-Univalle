@@ -28,8 +28,10 @@ const (
 
 	// Techo por descarga (los reintentos comparten el presupuesto) y por
 	// intento. Sin esto, 3 intentos de 20 s dejan al agente esperando ~1 min.
+	// El listado de electivas de SIRA pesa ~2 MB y ronda los 10 s: con 8 s
+	// quedaba al límite y a veces se cortaba.
 	fetchBudget    = 20 * time.Second
-	attemptTimeout = 8 * time.Second
+	attemptTimeout = 15 * time.Second
 )
 
 type cacheEntry struct {

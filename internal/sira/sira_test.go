@@ -92,16 +92,20 @@ func TestParseCupos(t *testing.T) {
 
 func TestParseElectivas(t *testing.T) {
 	html := []byte(`<html><body><table>
-<tr><td>102061C -> ÉTICA Y RESPONSABILIDAD SOCIAL</td><td>Crd. 2</td><td>Sede: 00</td></tr>
-<tr><td>111055C -> GEOMETRÍA FUNDAMENTAL</td><td>Crd. 3</td><td>Sede: 00</td></tr>
-<tr><td>111055C -> GEOMETRÍA FUNDAMENTAL</td><td>Crd. 3</td><td>Sede: 00</td></tr>
+<tr><td><font color='006699' size='3'>102061C -> ÉTICA Y RESPONSABILIDAD SOCIAL</font></td><td>Crd. 2</td><td>Sede: 00</td></tr>
+<tr><td><font color='006699' size='3'>111055C -> GEOMETRÍA FUNDAMENTAL</font></td><td>Crd. 3</td><td>Sede: 00</td></tr>
+<tr><td><font color='006699' size='3'>111055C -> GEOMETRÍA FUNDAMENTAL</font></td><td>Crd. 3</td><td>Sede: 00</td></tr>
+<tr><td><font color='006699' size='3'>404002C -> DEPORTE Y SALUD</font>Crd. 2 Sede: 00 DOCENTE: SANDRA GUTIERREZ</td></tr>
 </table></body></html>`)
 	ops := parseElectivas(html)
-	if len(ops) != 2 {
-		t.Fatalf("opciones = %d, quiero 2 (sin duplicados)", len(ops))
+	if len(ops) != 3 {
+		t.Fatalf("opciones = %d, quiero 3 (sin duplicados)", len(ops))
 	}
 	if ops[0].Codigo != "102061C" {
 		t.Errorf("primera opción = %+v", ops[0])
+	}
+	if ops[2].Nombre != "DEPORTE Y SALUD" {
+		t.Errorf("el nombre arrastró texto de la tabla: %q", ops[2].Nombre)
 	}
 }
 
