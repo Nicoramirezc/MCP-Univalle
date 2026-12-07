@@ -1,0 +1,22 @@
+[
+  {
+    "Codigo": "750010C",
+    "Nombre": "INVESTIGACIÓN",
+    "Grupos": [
+      { "Numero": "10", "Docente": "RAUL GUTIERREZ", "Horario": ["LUN: 08:00-10:00"] },
+      { "Numero": "2", "Docente": "RAUL GUTIERREZ", "Horario": ["MAR: 08:00-10:00"] },
+      { "Numero": "01", "Docente": "OTRA PERSONA", "Horario": [] }
+    ]
+  },
+  {
+    "Codigo": "750020C",
+    "Nombre": "TEMAS DE INVESTIGACIÓN",
+    "Grupos": [
+      {
+        "Numero": "01",
+        "Docente": "RAUL ERNESTO GUTIERREZ DE PIÑEREZ REYES raul.ernesto.gutierrez@correounivalle.edu.co",
+        "Horario": ["MIE: 14:00-16:00"]
+      }
+    ]
+  }
+]

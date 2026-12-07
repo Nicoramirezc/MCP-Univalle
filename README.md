@@ -8,13 +8,17 @@ y sin volver a bajar lo que no cambió.
 ## Instalar (sin saber programar)
 
 1. Entra a [Releases](https://github.com/Nicoramirezc/MCP-Univalle/releases).
-2. Descarga el archivo `.mcpb` de tu sistema:
-   - **Windows:** `univalle-mcp-0.1.0-win32-amd64.mcpb` (o `win32-arm64` si tu PC es ARM).
-   - **macOS con chip Apple (M1/M2/M3/M4):** `univalle-mcp-0.1.0-darwin-arm64.mcpb`.
-   - **macOS con Intel:** `univalle-mcp-0.1.0-darwin-amd64.mcpb`.
-   - **Linux:** `univalle-mcp-0.1.0-linux-amd64.mcpb` (o `linux-arm64` si es ARM).
+2. Descarga el archivo `.mcpb` de tu sistema (el número de versión cambia; usa el del Release más reciente):
+   - **Windows:** termina en `-win32-amd64.mcpb` (o `-win32-arm64.mcpb` si tu PC es ARM).
+   - **macOS con chip Apple (M1/M2/M3/M4):** termina en `-darwin-arm64.mcpb`.
+   - **macOS con Intel:** termina en `-darwin-amd64.mcpb`.
+   - **Linux:** termina en `-linux-amd64.mcpb` (o `-linux-arm64.mcpb` si es ARM).
 3. Ábrelo con doble clic. Claude Desktop lo instala y pide confirmación.
 4. Reinicia Claude Desktop y prueba: *"¿Qué hay de almuerzo hoy?"*.
+
+Para preguntar por un docente, pídelo por nombre completo. Si es de una escuela
+distinta a Ingeniería de Sistemas (EISC), indícale la unidad (por ejemplo
+`700`); si no, la herramienta usa `750` y te avisa.
 
 No necesitas instalar Go, Node ni nada más: el `.mcpb` ya trae el programa.
 Si quieres comprobar la descarga, el `.sha256` publicado junto al archivo tiene
@@ -42,7 +46,7 @@ Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
 | Fichas | Se descargan solo para los mejores resultados (máx. 10). Las de dependencia incluyen "Personal adjunto" (máx. 40). |
 | Urgencias | `?accion=LlamadaUrgentes` |
 | Horarios y cupos | SIRA, formularios públicos de programación académica (`sira1.univalle.edu.co`). Por código se consulta directo; por nombre se usa el buscador `wincombo.php` con un patrón difuso y se filtra localmente. Las electivas complementarias se descargan completas (2 MB) y también se buscan cuando el nombre ya aparece en la programación regular, para no ocultar una materia homónima. El detalle de cada asignatura se cachea 10 min. |
-| Docentes | El nombre se resuelve en el directorio (para separar homónimos) y se busca en la programación de su unidad académica (por defecto la que indica el directorio; 750 = EISC). El volcado de la unidad se cachea 30 min y las descargas simultáneas se comparten. |
+| Docentes | El nombre se resuelve en el directorio (para separar homónimos) y se busca en la programación de su unidad académica (por defecto la que indica el directorio; si no, 750 = EISC, con aviso). Si el nombre completo no coincide, reintenta con nombre y primer apellido. El volcado de la unidad se cachea 30 min y las descargas simultáneas se comparten. |
 | Calendarios académicos | Lista de resoluciones del Consejo Académico (`secretariageneral.univalle.edu.co/ca-resoluciones`); sus PDF viven en Google Drive. Se resuelve la cadena "modificada por…" para saber cuál rige y se extrae el texto del PDF (sin OCR). El texto extraído se cachea 6 h. |
 | Planear horario | La misma página pública de cupos de SIRA (trae horario, docente y cupos); se combinan los grupos con una búsqueda con poda, se guardan los mejores 200 planes y se sigue hasta el presupuesto de nodos. |
 | Reglamento | Páginas `secretariageneral.univalle.edu.co/reglamento-estudiantil-pregrado` y `…-posgrado`; el documento compilado (el que más artículos tiene) es la base y se le añaden los demás PDF/Drive enlazados que aporten texto. Los escaneos sin capa de texto y la versión anterior se omiten (se avisa cuántos). |
@@ -117,4 +121,5 @@ Para el Registry oficial: `mcp-publisher init` genera el `server.json`.
 - Solo páginas **públicas** de `*.univalle.edu.co`, con pausa de 300 ms entre peticiones y caché en memoria y en disco (esta última se refresca al vencer el TTL y solo se reescribe si el contenido cambió). Única excepción: la descarga de PDF (nunca HTML) también acepta `drive.google.com` y `drive.usercontent.google.com`, porque las resoluciones del Consejo Académico se publican allí.
 - No tocar logins ni sistemas de compra de tiquetes.
 - Datos personales: solo lo que el directorio público ya muestra, con límite de 10 fichas por consulta. Ley 1581 de 2012.
+- La herramienta de docentes expone **horarios y correos que SIRA ya publica**: úsalos para orientación académica, cita la fuente y no los acumules en bases propias ni los uses para contacto masivo.
 - Todo resultado incluye la URL de origen y la fecha de consulta.

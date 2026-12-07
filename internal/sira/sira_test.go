@@ -1,9 +1,12 @@
 package sira
 
 import (
+	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fixture(t *testing.T, name string) []byte {
@@ -147,11 +150,28 @@ func TestFiltrarDocente(t *testing.T) {
 	if got := FiltrarDocente(out, "nadie"); len(got.Cursos) != 0 || len(got.Advertencias) == 0 {
 		t.Errorf("sin coincidencias: %+v", got)
 	}
+	amb := FiltrarDocente(Output{Opciones: []Opcion{{Codigo: "A", Nombre: "A"}}}, "gutierrez")
+	if len(amb.Advertencias) == 0 {
+		t.Error("una materia ambigua debe avisar que el filtro de docente no se aplicó")
+	}
 }
 
 func TestHorasSemanales(t *testing.T) {
 	if got := HorasSemanales([]string{"LUN: 08:00-10:00 , Edf. E12", "MIÉ: 07:00-08:30", "texto raro"}); got != 210 {
 		t.Errorf("minutos = %d, quiero 210", got)
+	}
+}
+
+func TestListaElectivasCacheaFallo(t *testing.T) {
+	s := New(nil)
+	s.ec[SedeCali] = ecEntry{err: errors.New("sin red"), at: time.Now()}
+	_, err, fresco := s.listaElectivas(context.Background(), SedeCali)
+	if err == nil || fresco {
+		t.Errorf("err = %v, fresco = %v; el fallo cacheado no debe reintentar ni avisar de nuevo", err, fresco)
+	}
+	elec, aviso, err := s.electivas(context.Background(), SedeCali, "ética")
+	if err == nil || aviso != "" || elec != nil {
+		t.Errorf("electivas() = %v, %q, %v", elec, aviso, err)
 	}
 }
 

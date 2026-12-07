@@ -35,6 +35,7 @@ const (
 
 	SedeCali    = "00"
 	ecTTL       = 30 * time.Minute
+	ecFailTTL   = 2 * time.Minute
 	detTTL      = 10 * time.Minute
 	unidadTTL   = 30 * time.Minute
 	maxOpciones = 20
@@ -97,7 +98,14 @@ type Output struct {
 
 type ecEntry struct {
 	opciones []Opcion
+	err      error
 	at       time.Time
+}
+
+type ecCall struct {
+	done     chan struct{}
+	opciones []Opcion
+	err      error
 }
 
 type detEntry struct {
@@ -123,6 +131,7 @@ type Service struct {
 
 	mu    sync.Mutex
 	ec    map[string]ecEntry
+	ecc   map[string]*ecCall
 	det   map[string]detEntry
 	uni   map[string]unidadEntry
 	unidC map[string]*unidadCall
@@ -133,6 +142,7 @@ func New(h *httpx.Client) *Service {
 	return &Service{
 		HTTP:  h,
 		ec:    map[string]ecEntry{},
+		ecc:   map[string]*ecCall{},
 		det:   map[string]detEntry{},
 		uni:   map[string]unidadEntry{},
 		unidC: map[string]*unidadCall{},
@@ -222,13 +232,14 @@ func (s *Service) resolver(ctx context.Context, consulta, sede string) ([]Opcion
 	}
 	// Las electivas también se buscan cuando el nombre ya aparece en la
 	// programación regular: una materia homónima puede quedar oculta.
-	elec, err := s.electivas(ctx, sede, consulta)
+	elec, aviso, err := s.electivas(ctx, sede, consulta)
 	var avisos []string
-	if err != nil {
+	if aviso != "" {
 		// Las electivas son un complemento: si fallan, la búsqueda principal
 		// sigue siendo válida y se avisa en vez de abortar con un error.
-		avisos = append(avisos, err.Error())
-	} else {
+		avisos = append(avisos, aviso)
+	}
+	if err == nil {
 		vistos := map[string]bool{}
 		for _, op := range opts {
 			vistos[op.Codigo] = true
@@ -348,11 +359,16 @@ func parseOpciones(body []byte) []Opcion {
 	return out
 }
 
-// electivas busca por nombre en la lista de electivas complementarias de la sede.
-func (s *Service) electivas(ctx context.Context, sede, consulta string) ([]Opcion, error) {
-	lista, err := s.listaElectivas(ctx, sede)
+// electivas busca por nombre en la lista de electivas complementarias de la
+// sede. El aviso solo se devuelve cuando la descarga acaba de fallar: así una
+// caída no repite el mismo aviso en cada búsqueda.
+func (s *Service) electivas(ctx context.Context, sede, consulta string) ([]Opcion, string, error) {
+	lista, err, fresco := s.listaElectivas(ctx, sede)
 	if err != nil {
-		return nil, err
+		if fresco {
+			return nil, err.Error(), err
+		}
+		return nil, "", err
 	}
 	fold := textutil.Fold(consulta)
 	var out []Opcion
@@ -361,20 +377,50 @@ func (s *Service) electivas(ctx context.Context, sede, consulta string) ([]Opcio
 			out = append(out, op)
 		}
 	}
-	return out, nil
+	return out, "", nil
 }
 
 // listaElectivas descarga la programación de electivas complementarias (2 MB)
-// y se queda solo con código y nombre. Se cachea por sede.
-func (s *Service) listaElectivas(ctx context.Context, sede string) ([]Opcion, error) {
+// y se queda solo con código y nombre. Se cachea por sede, comparte la descarga
+// entre llamadas simultáneas y recuerda un fallo 2 min para no reintentarlo en
+// cada búsqueda. El tercer valor indica si el error es de esta descarga.
+func (s *Service) listaElectivas(ctx context.Context, sede string) ([]Opcion, error, bool) {
 	s.mu.Lock()
-	if e, ok := s.ec[sede]; ok && s.now().Sub(e.at) < ecTTL {
-		lista := e.opciones
-		s.mu.Unlock()
-		return lista, nil
+	if e, ok := s.ec[sede]; ok {
+		ttl := ecTTL
+		if e.err != nil {
+			ttl = ecFailTTL
+		}
+		if s.now().Sub(e.at) < ttl {
+			s.mu.Unlock()
+			return e.opciones, e.err, false
+		}
 	}
+	if c, ok := s.ecc[sede]; ok {
+		s.mu.Unlock()
+		select {
+		case <-c.done:
+			return c.opciones, c.err, false
+		case <-ctx.Done():
+			return nil, ctx.Err(), false
+		}
+	}
+	call := &ecCall{done: make(chan struct{})}
+	s.ecc[sede] = call
 	s.mu.Unlock()
 
+	lista, err := s.descargarElectivas(ctx, sede)
+
+	s.mu.Lock()
+	s.ec[sede] = ecEntry{opciones: lista, err: err, at: s.now()}
+	delete(s.ecc, sede)
+	call.opciones, call.err = lista, err
+	close(call.done)
+	s.mu.Unlock()
+	return lista, err, err != nil
+}
+
+func (s *Service) descargarElectivas(ctx context.Context, sede string) ([]Opcion, error) {
 	form := url.Values{}
 	form.Set("accion", "desplegarProgramacionECDeSede")
 	form.Set("sed_codigo", sede)
@@ -386,12 +432,7 @@ func (s *Service) listaElectivas(ctx context.Context, sede string) ([]Opcion, er
 	if err != nil {
 		return nil, fmt.Errorf("no pude consultar las electivas en SIRA: %w", err)
 	}
-
-	lista := parseElectivas(body)
-	s.mu.Lock()
-	s.ec[sede] = ecEntry{opciones: lista, at: s.now()}
-	s.mu.Unlock()
-	return lista, nil
+	return parseElectivas(body), nil
 }
 
 func parseElectivas(body []byte) []Opcion {
@@ -494,36 +535,45 @@ func (s *Service) ProgramacionUnidad(ctx context.Context, unidad, sede string) (
 	}
 	clave := unidad + "|" + sede
 
-	s.mu.Lock()
-	if e, ok := s.uni[clave]; ok && s.now().Sub(e.at) < unidadTTL {
-		cursos := e.cursos
-		s.mu.Unlock()
-		return cursos, nil
-	}
-	if c, ok := s.unidC[clave]; ok {
-		s.mu.Unlock()
-		select {
-		case <-c.done:
-			return c.cursos, c.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
+	reintentado := false
+	for {
+		s.mu.Lock()
+		if e, ok := s.uni[clave]; ok && s.now().Sub(e.at) < unidadTTL {
+			cursos := e.cursos
+			s.mu.Unlock()
+			return cursos, nil
 		}
-	}
-	call := &unidadCall{done: make(chan struct{})}
-	s.unidC[clave] = call
-	s.mu.Unlock()
+		if c, ok := s.unidC[clave]; ok {
+			s.mu.Unlock()
+			select {
+			case <-c.done:
+				// El primero pudo fallar por su propio contexto: un reintento
+				// evita heredarle el error a quien sigue esperando.
+				if c.err != nil && !reintentado && ctx.Err() == nil {
+					reintentado = true
+					continue
+				}
+				return c.cursos, c.err
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		call := &unidadCall{done: make(chan struct{})}
+		s.unidC[clave] = call
+		s.mu.Unlock()
 
-	cursos, err := s.descargarUnidad(ctx, unidad, sede)
+		cursos, err := s.descargarUnidad(ctx, unidad, sede)
 
-	s.mu.Lock()
-	if err == nil {
-		s.uni[clave] = unidadEntry{cursos: cursos, at: s.now()}
+		s.mu.Lock()
+		if err == nil {
+			s.uni[clave] = unidadEntry{cursos: cursos, at: s.now()}
+		}
+		delete(s.unidC, clave)
+		call.cursos, call.err = cursos, err
+		close(call.done)
+		s.mu.Unlock()
+		return cursos, err
 	}
-	delete(s.unidC, clave)
-	call.cursos, call.err = cursos, err
-	close(call.done)
-	s.mu.Unlock()
-	return cursos, err
 }
 
 func (s *Service) descargarUnidad(ctx context.Context, unidad, sede string) ([]Curso, error) {
@@ -548,7 +598,15 @@ func (s *Service) descargarUnidad(ctx context.Context, unidad, sede string) ([]C
 // todas las palabras de q.
 func FiltrarDocente(o Output, q string) Output {
 	toks := strings.Fields(textutil.Fold(q))
-	if len(toks) == 0 || len(o.Cursos) == 0 {
+	if len(toks) == 0 {
+		return o
+	}
+	if len(o.Opciones) > 0 {
+		o.Advertencias = append(o.Advertencias,
+			"Hay varias materias que coinciden; el filtro de docente se aplicará cuando consultes el código exacto.")
+		return o
+	}
+	if len(o.Cursos) == 0 {
 		return o
 	}
 	var cursos []Curso

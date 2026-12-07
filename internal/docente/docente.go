@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -207,47 +208,90 @@ func (s *Service) Consultar(ctx context.Context, in Input) (Output, error) {
 		cursos = append(cursos, cs...)
 	}
 
-	toks := strings.Fields(textutil.Fold(nombre))
-	correoFold := textutil.Fold(correo)
-	coincide := func(docente string) bool {
-		d := textutil.Fold(docente)
-		if correoFold != "" && strings.Contains(d, correoFold) {
-			return true
-		}
-		if len(toks) == 0 {
-			return false
-		}
-		for _, t := range toks {
-			if !strings.Contains(d, t) {
-				return false
-			}
-		}
-		return true
+	var aviso string
+	out.Grupos, aviso = buscarGrupos(cursos, nombre, correo)
+	if aviso != "" {
+		out.Advertencias = append(out.Advertencias, aviso)
 	}
-
-	for _, c := range cursos {
-		for _, g := range c.Grupos {
-			if !coincide(g.Docente) {
-				continue
-			}
-			out.Grupos = append(out.Grupos, Grupo{
-				Codigo: c.Codigo, Nombre: c.Nombre, Numero: g.Numero,
-				Docente: g.Docente, Horario: g.Horario, Minutos: sira.HorasSemanales(g.Horario),
-			})
-		}
-	}
-	sort.Slice(out.Grupos, func(i, j int) bool {
-		if out.Grupos[i].Codigo != out.Grupos[j].Codigo {
-			return out.Grupos[i].Codigo < out.Grupos[j].Codigo
-		}
-		return out.Grupos[i].Numero < out.Grupos[j].Numero
-	})
 	if len(out.Grupos) == 0 {
 		out.Advertencias = append(out.Advertencias, fmt.Sprintf(
 			"No encontré grupos de %q en la unidad %s. Puede ser de otra: pásala en 'unidad' (por ejemplo 700, 710, 750).",
 			out.Docente, out.Unidad))
 	}
 	return out, nil
+}
+
+// buscarGrupos deja los grupos donde aparece el docente. Primero exige todas
+// las palabras del nombre (o el correo); si no hay nada, reintenta con nombre y
+// primer apellido, porque SIRA y el directorio no siempre escriben igual.
+func buscarGrupos(cursos []sira.Curso, nombre, correo string) ([]Grupo, string) {
+	toks := strings.Fields(textutil.Fold(nombre))
+	correoFold := textutil.Fold(correo)
+	coincide := func(docente string, ts []string) bool {
+		d := textutil.Fold(docente)
+		if correoFold != "" && strings.Contains(d, correoFold) {
+			return true
+		}
+		if len(ts) == 0 {
+			return false
+		}
+		for _, t := range ts {
+			if !strings.Contains(d, t) {
+				return false
+			}
+		}
+		return true
+	}
+	recoger := func(ts []string) []Grupo {
+		var out []Grupo
+		for _, c := range cursos {
+			for _, g := range c.Grupos {
+				if !coincide(g.Docente, ts) {
+					continue
+				}
+				out = append(out, Grupo{
+					Codigo: c.Codigo, Nombre: c.Nombre, Numero: g.Numero,
+					Docente: g.Docente, Horario: g.Horario, Minutos: sira.HorasSemanales(g.Horario),
+				})
+			}
+		}
+		return out
+	}
+
+	grupos := recoger(toks)
+	aviso := ""
+	if len(grupos) == 0 && len(toks) >= 3 {
+		// No sabemos si el nombre trae uno o dos apellidos: prueba el primero
+		// con el último y con el penúltimo.
+		for _, alt := range [][]string{
+			{toks[0], toks[len(toks)-1]},
+			{toks[0], toks[len(toks)-2]},
+		} {
+			if grupos = recoger(alt); len(grupos) > 0 {
+				aviso = fmt.Sprintf(
+					"El nombre completo no coincidía; busqué por %q. Verifica que sea la misma persona.",
+					strings.Join(alt, " "))
+				break
+			}
+		}
+	}
+	sort.Slice(grupos, func(i, j int) bool {
+		if grupos[i].Codigo != grupos[j].Codigo {
+			return grupos[i].Codigo < grupos[j].Codigo
+		}
+		return numeroMenor(grupos[i].Numero, grupos[j].Numero)
+	})
+	return grupos, aviso
+}
+
+// numeroMenor compara números de grupo como números ("2" antes que "10").
+func numeroMenor(a, b string) bool {
+	na, ea := strconv.Atoi(a)
+	nb, eb := strconv.Atoi(b)
+	if ea == nil && eb == nil && na != nb {
+		return na < nb
+	}
+	return a < b
 }
 
 func opcionesDe(rs []directorio.Resultado) []Opcion {

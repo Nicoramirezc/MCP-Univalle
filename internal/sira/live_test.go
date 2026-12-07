@@ -17,7 +17,7 @@ func TestLiveElectivas(t *testing.T) {
 	h := httpx.New("univalle-mcp/live", nil)
 	s := New(h)
 
-	ops, err := s.listaElectivas(context.Background(), SedeCali)
+	ops, err, _ := s.listaElectivas(context.Background(), SedeCali)
 	if err != nil {
 		t.Fatal(err)
 	}
