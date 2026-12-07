@@ -2,17 +2,33 @@
 
 Servidor MCP (stdio) con información **pública** de la Universidad del Valle.
 Escrito en Go: un solo binario, sin runtime ni claves de API. Las descargas
-(páginas y PDF) se guardan en una caché local para responder rápido y sin
-volver a bajar lo que no cambió.
+(páginas y PDF) se guardan en caché en memoria y en disco para responder rápido
+y sin volver a bajar lo que no cambió.
+
+## Instalar (sin saber programar)
+
+1. Entra a [Releases](https://github.com/Nicoramirezc/MCP-Univalle/releases).
+2. Descarga el archivo `.mcpb` de tu sistema:
+   - **Windows:** `univalle-mcp-0.1.0-win32-amd64.mcpb` (o `win32-arm64` si tu PC es ARM).
+   - **macOS con chip Apple (M1/M2/M3/M4):** `univalle-mcp-0.1.0-darwin-arm64.mcpb`.
+   - **macOS con Intel:** `univalle-mcp-0.1.0-darwin-amd64.mcpb`.
+   - **Linux:** `univalle-mcp-0.1.0-linux-amd64.mcpb` (o `linux-arm64` si es ARM).
+3. Ábrelo con doble clic. Claude Desktop lo instala y pide confirmación.
+4. Reinicia Claude Desktop y prueba: *"¿Qué hay de almuerzo hoy?"*.
+
+No necesitas instalar Go, Node ni nada más: el `.mcpb` ya trae el programa.
+Si quieres comprobar la descarga, el `.sha256` publicado junto al archivo tiene
+su huella.
 
 | Herramienta | Para qué |
 |---|---|
 | `restaurante_menu(fecha?)` | Menú del almuerzo (hoy, mañana, un día de la semana o AAAA-MM-DD) |
 | `directorio_buscar(consulta, tipo?, limite?)` | Ficha completa de personas, dependencias, edificios o números de urgencia |
-| `horarios_buscar(consulta, sede?)` | Grupos, franjas, salón y docente de una asignatura (incluye electivas complementarias) |
-| `cupos_consultar(consulta, sede?)` | Cupos otorgados, matriculados y disponibles por grupo y programa |
+| `horarios_buscar(consulta, sede?, docente?)` | Grupos, franjas, salón y docente de una asignatura (incluye electivas complementarias); `docente` deja solo sus grupos |
+| `cupos_consultar(consulta, sede?, docente?)` | Cupos otorgados, matriculados y disponibles por grupo y programa; `docente` deja solo sus grupos |
+| `docente_horarios(docente, unidad?, sede?)` | Qué dicta un docente: asignatura, grupo, horario, salón y horas semanales |
 | `calendario_academico(consulta?, limite?, sin_pdf?)` | Calendarios del Consejo Académico, resolución vigente y fechas del PDF; también una resolución concreta por número y año |
-| `planear_horario(materias, programa?, dias_libres?, hora_min?, hora_max?, evitar_docentes?, fijar?, ...)` | Combinaciones de grupos sin choques de horario |
+| `planear_horario(materias, programa?, dias_libres?, hora_min?, hora_max?, evitar_docentes?, fijar?, bloqueos?, ...)` | Combinaciones de grupos sin choques de horario |
 | `reglamento_consultar(consulta, nivel?, limite?)` | Artículos del reglamento estudiantil (sin nivel: pregrado y posgrado) |
 
 Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
@@ -25,9 +41,10 @@ Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
 | Personas, dependencias, edificios | Buscador del propio directorio: `POST accion=Buscar&patron=<palabra>`, con paginación por cookie de sesión (hasta 5 páginas = 50 resultados). Se envía la palabra más larga y luego se filtra localmente con todas las palabras. |
 | Fichas | Se descargan solo para los mejores resultados (máx. 10). Las de dependencia incluyen "Personal adjunto" (máx. 40). |
 | Urgencias | `?accion=LlamadaUrgentes` |
-| Horarios y cupos | SIRA, formularios públicos de programación académica (`sira1.univalle.edu.co`). Por código se consulta directo; por nombre se usa el buscador `wincombo.php` con un patrón difuso y se filtra localmente. Las electivas complementarias se descargan completas (2 MB, caché en memoria 30 min) y se filtran aquí. |
-| Calendarios académicos | Lista de resoluciones del Consejo Académico (`secretariageneral.univalle.edu.co/ca-resoluciones`); sus PDF viven en Google Drive. Se resuelve la cadena "modificada por…" para saber cuál rige y se extrae el texto del PDF (sin OCR). |
-| Planear horario | La misma página pública de cupos de SIRA (trae horario, docente y cupos); se combinan los grupos con una búsqueda con poda. |
+| Horarios y cupos | SIRA, formularios públicos de programación académica (`sira1.univalle.edu.co`). Por código se consulta directo; por nombre se usa el buscador `wincombo.php` con un patrón difuso y se filtra localmente. Las electivas complementarias se descargan completas (2 MB) y también se buscan cuando el nombre ya aparece en la programación regular, para no ocultar una materia homónima. El detalle de cada asignatura se cachea 10 min. |
+| Docentes | El nombre se resuelve en el directorio (para separar homónimos) y se busca en la programación de su unidad académica (por defecto la que indica el directorio; 750 = EISC). El volcado de la unidad se cachea 30 min y las descargas simultáneas se comparten. |
+| Calendarios académicos | Lista de resoluciones del Consejo Académico (`secretariageneral.univalle.edu.co/ca-resoluciones`); sus PDF viven en Google Drive. Se resuelve la cadena "modificada por…" para saber cuál rige y se extrae el texto del PDF (sin OCR). El texto extraído se cachea 6 h. |
+| Planear horario | La misma página pública de cupos de SIRA (trae horario, docente y cupos); se combinan los grupos con una búsqueda con poda, se guardan los mejores 200 planes y se sigue hasta el presupuesto de nodos. |
 | Reglamento | Páginas `secretariageneral.univalle.edu.co/reglamento-estudiantil-pregrado` y `…-posgrado`; el documento compilado (el que más artículos tiene) es la base y se le añaden los demás PDF/Drive enlazados que aporten texto. Los escaneos sin capa de texto y la versión anterior se omiten (se avisa cuántos). |
 
 ### Caché local
@@ -81,13 +98,16 @@ universidad cambie su sitio) y guarda el HTML para usarlo como fixture en `testd
 
 ## Publicar
 ```powershell
-.\scripts\build.ps1 -Pack          # dist\univalle-mcp-win32-x64.mcpb
-git tag v0.1.0 ; git push --tags   # el workflow prueba, compila Windows/Linux/macOS y crea el Release
+.\scripts\build.ps1 -Pack          # dist\univalle-mcp-win32-amd64.mcpb
+git tag v0.1.0 ; git push --tags   # el workflow prueba, compila las 6 variantes y crea el Release
 ```
+El workflow empaqueta cada binario en su `.mcpb`, publica el `.sha256` y, antes
+de crear el Release, descarga y prueba el `.mcpb` de Linux en un runner limpio
+(además de verificar la estructura de todos los paquetes).
+
 Para el Registry oficial: `mcp-publisher init` genera el `server.json`.
 
 ## Pendientes de verificar
-- `npx @anthropic-ai/mcpb validate manifest.json` y la versión de `manifest_version`.
 - Fichas de edificio: solo traen "Ubicación" (sede); quizá exista más información en otra vista.
 - `robots.txt` y TLS de los dos sitios; avisar a OITEL antes de distribuir ampliamente.
 

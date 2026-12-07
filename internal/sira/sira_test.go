@@ -132,6 +132,29 @@ func TestStringCupos(t *testing.T) {
 	}
 }
 
+func TestFiltrarDocente(t *testing.T) {
+	out := Output{Cursos: []Curso{{
+		Codigo: "A", Nombre: "A",
+		Grupos: []Grupo{
+			{Numero: "01", Docente: "RAUL ERNESTO GUTIERREZ REYES raul@correo"},
+			{Numero: "02", Docente: "OTRA PERSONA otra@correo"},
+		},
+	}}}
+	got := FiltrarDocente(out, "gutierrez raul")
+	if len(got.Cursos) != 1 || len(got.Cursos[0].Grupos) != 1 || got.Cursos[0].Grupos[0].Numero != "01" {
+		t.Errorf("filtro = %+v", got.Cursos)
+	}
+	if got := FiltrarDocente(out, "nadie"); len(got.Cursos) != 0 || len(got.Advertencias) == 0 {
+		t.Errorf("sin coincidencias: %+v", got)
+	}
+}
+
+func TestHorasSemanales(t *testing.T) {
+	if got := HorasSemanales([]string{"LUN: 08:00-10:00 , Edf. E12", "MIÉ: 07:00-08:30", "texto raro"}); got != 210 {
+		t.Errorf("minutos = %d, quiero 210", got)
+	}
+}
+
 func TestNormalizarSede(t *testing.T) {
 	if got := normalizarSede(""); got != SedeCali {
 		t.Errorf("vacía = %q", got)

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
-	"github.com/USUARIO/univalle-mcp/internal/textutil"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/textutil"
 )
 
 // Personas, dependencias y edificios se buscan con el buscador del propio sitio

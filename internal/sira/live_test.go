@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
 )
 
 // TestLiveElectivas comprueba la descarga completa del listado de electivas

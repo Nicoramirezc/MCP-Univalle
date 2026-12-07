@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
 )
 
 // Texto RECONSTRUIDO (no es el reglamento real) para probar la división y la búsqueda.
@@ -157,6 +157,29 @@ func TestCombinar(t *testing.T) {
 	}
 	if ts[3].Etiqueta != "Artículo 3" || ts[3].Fuente != "acuerdo" {
 		t.Errorf("falta el artículo nuevo: %+v", ts[3])
+	}
+}
+
+func TestNivelInvalido(t *testing.T) {
+	if n, ok := normNivel(""); n != "pregrado" || !ok {
+		t.Errorf("vacío = %q %v", n, ok)
+	}
+	if n, ok := normNivel("posgrado"); n != "posgrado" || !ok {
+		t.Errorf("posgrado = %q %v", n, ok)
+	}
+	if _, ok := normNivel("doctorado"); ok {
+		t.Error("doctorado no es un nivel válido")
+	}
+}
+
+func TestIDFPesaPalabraRara(t *testing.T) {
+	ts := conFold([]Trozo{
+		{Etiqueta: "Artículo 1", Texto: strings.Repeat("estudiante ", 20)},
+		{Etiqueta: "Artículo 2", Texto: "El reintegro del estudiante."},
+	})
+	r := buscar(ts, tokens("estudiante reintegro"), 2, "")
+	if len(r) != 2 || r[0].Etiqueta != "Artículo 2" {
+		t.Errorf("orden = %+v", r)
 	}
 }
 

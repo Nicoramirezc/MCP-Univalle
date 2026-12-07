@@ -1,4 +1,4 @@
-module github.com/USUARIO/univalle-mcp
+module github.com/Nicoramirezc/mcp-univalle
 
 go 1.26.0
 

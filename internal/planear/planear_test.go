@@ -3,10 +3,11 @@ package planear
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
-	"github.com/USUARIO/univalle-mcp/internal/sira"
+	"github.com/Nicoramirezc/mcp-univalle/internal/sira"
 )
 
 type fake map[string]sira.Output
@@ -135,9 +136,66 @@ func TestEntradaInvalida(t *testing.T) {
 		{Materias: []string{"A"}, DiasLibres: []string{"funday"}},
 		{Materias: []string{"A"}, HoraMin: "25:00"},
 		{Materias: []string{"A"}, Fijar: []string{"A"}},
+		{Materias: []string{"A"}, Bloqueos: []string{"LUN 25:00-26:00"}},
 	} {
 		if _, err := s.Planear(context.Background(), in); err == nil {
 			t.Errorf("esperaba error para %+v", in)
 		}
+	}
+}
+
+func TestBloqueos(t *testing.T) {
+	out, err := New(datos()).Planear(context.Background(), Input{
+		Materias: []string{"A", "B"}, Programa: "3550-00-DIU",
+		Bloqueos: []string{"MAR 09:00-11:00"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Total != 2 {
+		t.Fatalf("total = %d, quiero 2: %+v", out.Total, out.Planes)
+	}
+	for _, p := range out.Planes {
+		if p.Elecciones[0].Grupo != "02" {
+			t.Errorf("el bloqueo debía descartar A01: %+v", p)
+		}
+	}
+}
+
+func TestFijarInexistenteAvisa(t *testing.T) {
+	out, err := New(datos()).Planear(context.Background(), Input{
+		Materias: []string{"A", "B"}, Programa: "3550-00-DIU", Fijar: []string{"Z:01"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	aviso := strings.Join(out.Advertencias, " ")
+	if !strings.Contains(aviso, "no está en 'materias'") {
+		t.Errorf("avisos = %v", out.Advertencias)
+	}
+}
+
+func TestTopKYConservaElMejor(t *testing.T) {
+	var gs []sira.Grupo
+	for i := 0; i < topPlanes+50; i++ {
+		h := []string{"LUN: 08:00-10:00", "MAR: 08:00-10:00"}
+		if i == topPlanes+49 {
+			h = []string{"LUN: 08:00-10:00"} // un solo día: el mejor plan
+		}
+		gs = append(gs, sira.Grupo{
+			Numero: fmt.Sprintf("%03d", i), Horario: h, Docente: "D",
+			Cupos: []sira.Cupo{{Programa: "3550-00-DIU", Disponible: 1}},
+		})
+	}
+	f := fake{"A": {Cursos: []sira.Curso{{Codigo: "A", Nombre: "A", Grupos: gs}}}}
+	out, err := New(f).Planear(context.Background(), Input{Materias: []string{"A"}, Programa: "3550-00-DIU"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Total != topPlanes+50 {
+		t.Errorf("total = %d, quiero %d", out.Total, topPlanes+50)
+	}
+	if len(out.Planes) == 0 || out.Planes[0].Elecciones[0].Grupo != fmt.Sprintf("%03d", topPlanes+49) {
+		t.Errorf("el top-K perdió el mejor plan: %+v", out.Planes)
 	}
 }

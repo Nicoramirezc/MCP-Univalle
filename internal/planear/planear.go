@@ -5,6 +5,7 @@
 package planear
 
 import (
+	"container/heap"
 	"context"
 	"errors"
 	"fmt"
@@ -14,20 +15,23 @@ import (
 	"strings"
 	"time"
 
-	"github.com/USUARIO/univalle-mcp/internal/sira"
-	"github.com/USUARIO/univalle-mcp/internal/textutil"
+	"github.com/Nicoramirezc/mcp-univalle/internal/sira"
+	"github.com/Nicoramirezc/mcp-univalle/internal/textutil"
 )
 
 const (
 	maxMaterias   = 8
 	maxNodos      = 3_000_000
-	maxPlanes     = 20000
+	topPlanes     = 200 // solo se muestran 5, pero guardamos margen para ordenar
 	defResultados = 3
 )
 
 var diaNombre = []string{"LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM"}
 
-var franjaRe = regexp.MustCompile(`(?i)^(LUN|MAR|MI[EÉ]|JUE|VIE|S[AÁ]B|DOM):\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})`)
+var (
+	franjaRe  = regexp.MustCompile(`(?i)^(LUN|MAR|MI[EÉ]|JUE|VIE|S[AÁ]B|DOM):\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})`)
+	bloqueoRe = regexp.MustCompile(`(?i)^([a-záéíóúñ]+)\s*:?\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$`)
+)
 
 // Fuente es lo que el planificador necesita de SIRA (lo cumple *sira.Service).
 type Fuente interface {
@@ -53,6 +57,7 @@ type Input struct {
 	HoraMax        string
 	EvitarDocentes []string
 	Fijar          []string // "111021C:02" = ya tengo ese grupo
+	Bloqueos       []string // "LUN 14:00-18:00" = trabajo u otra clase
 	IncluirSinCupo bool
 	MaxResultados  int
 }
@@ -182,6 +187,24 @@ func parseFranjas(horarios []string) (fs []franja, sinParsear int) {
 	return fs, sinParsear
 }
 
+// parseBloqueo acepta "lunes 14:00-18:00" o "LUN:14:00-18:00".
+func parseBloqueo(s string) (franja, error) {
+	m := bloqueoRe.FindStringSubmatch(textutil.Clean(s))
+	if m == nil {
+		return franja{}, fmt.Errorf("bloqueo no válido %q: usa DÍA HH:MM-HH:MM (por ejemplo 'LUN 14:00-18:00')", s)
+	}
+	d := diaIdx(m[1])
+	h1, _ := strconv.Atoi(m[2])
+	m1, _ := strconv.Atoi(m[3])
+	h2, _ := strconv.Atoi(m[4])
+	m2, _ := strconv.Atoi(m[5])
+	ini, fin := h1*60+m1, h2*60+m2
+	if d < 0 || h1 > 23 || m1 > 59 || h2 > 23 || m2 > 59 || fin <= ini {
+		return franja{}, fmt.Errorf("bloqueo no válido %q: revisa el día y las horas", s)
+	}
+	return franja{dia: d, ini: ini, fin: fin}, nil
+}
+
 func normNum(s string) string {
 	s = strings.TrimLeft(strings.TrimSpace(s), "0")
 	if s == "" {
@@ -215,6 +238,7 @@ type filtros struct {
 	tieneMax       bool
 	evitar         []string
 	fijar          map[string]string
+	bloqueos       []franja
 	incluirSinCupo bool
 	programa       string
 }
@@ -248,6 +272,12 @@ func construir(c sira.Curso, pos int, f filtros) *curso {
 
 func descarta(g *grupo, f filtros, ci *curso) bool {
 	for _, fr := range g.franjas {
+		for _, b := range f.bloqueos {
+			if fr.dia == b.dia && fr.ini < b.fin && b.ini < fr.fin {
+				ci.descartes["cae en un bloqueo"]++
+				return true
+			}
+		}
 		if f.diasLibres[fr.dia] {
 			ci.descartes["cae en un día libre"]++
 			return true
@@ -281,9 +311,37 @@ func chocan(a, b []franja) bool {
 type solver struct {
 	cursos   []*curso
 	sel      []*grupo
-	plans    []Plan
+	mejores  planHeap
+	total    int
 	nodos    int
 	truncado bool
+}
+
+// planHeap guarda los mejores planes: la raíz es el peor del top-K.
+type planHeap []Plan
+
+func (h planHeap) Len() int { return len(h) }
+func (h planHeap) Less(i, j int) bool {
+	if h[i].score != h[j].score {
+		return h[i].score > h[j].score
+	}
+	return h[i].key > h[j].key
+}
+func (h planHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h *planHeap) Push(x any)   { *h = append(*h, x.(Plan)) }
+func (h *planHeap) Pop() any {
+	old := *h
+	n := len(old)
+	p := old[n-1]
+	*h = old[:n-1]
+	return p
+}
+
+func mejor(a, b Plan) bool {
+	if a.score != b.score {
+		return a.score < b.score
+	}
+	return a.key < b.key
 }
 
 func (sv *solver) dfs(i int) {
@@ -316,10 +374,6 @@ func (sv *solver) dfs(i int) {
 }
 
 func (sv *solver) guardar() {
-	if len(sv.plans) >= maxPlanes {
-		sv.truncado = true
-		return
-	}
 	byPos := make([]Eleccion, len(sv.cursos))
 	keys := make([]string, len(sv.cursos))
 	var porDia [7][]franja
@@ -346,13 +400,22 @@ func (sv *solver) guardar() {
 			}
 		}
 	}
-	sv.plans = append(sv.plans, Plan{
+	p := Plan{
 		Elecciones: byPos,
 		Dias:       dias,
 		HuecosMin:  huecos,
 		key:        strings.Join(keys, "-"),
 		score:      len(dias)*1000 + huecos,
-	})
+	}
+	sv.total++
+	if len(sv.mejores) < topPlanes {
+		heap.Push(&sv.mejores, p)
+		return
+	}
+	if mejor(p, sv.mejores[0]) {
+		sv.mejores[0] = p
+		heap.Fix(&sv.mejores, 0)
+	}
 }
 
 func normSede(s string) string {
@@ -414,6 +477,13 @@ func armarFiltros(in Input) (filtros, error) {
 			f.evitar = append(f.evitar, t)
 		}
 	}
+	for _, b := range in.Bloqueos {
+		fr, err := parseBloqueo(b)
+		if err != nil {
+			return f, err
+		}
+		f.bloqueos = append(f.bloqueos, fr)
+	}
 	for _, x := range in.Fijar {
 		cod, num, ok := strings.Cut(x, ":")
 		if !ok || strings.TrimSpace(cod) == "" || strings.TrimSpace(num) == "" {
@@ -473,6 +543,22 @@ func (s *Service) Planear(ctx context.Context, in Input) (Output, error) {
 		vistos[c.Codigo] = true
 		cursos = append(cursos, construir(c, len(cursos), f))
 	}
+	for cod := range f.fijar {
+		if vistos[cod] {
+			continue
+		}
+		pedida := false
+		for _, q := range materias {
+			if strings.EqualFold(q, cod) {
+				pedida = true
+				break
+			}
+		}
+		if !pedida {
+			out.Advertencias = append(out.Advertencias, fmt.Sprintf(
+				"fijar %s: esa asignatura no está en 'materias'; se ignoró.", cod))
+		}
+	}
 	out.ConsultadoEn = s.now().In(textutil.Bogota).Format(time.RFC3339)
 	if fallos > 0 || len(out.Ambiguas) > 0 {
 		return out, nil
@@ -500,18 +586,15 @@ func (s *Service) Planear(ctx context.Context, in Input) (Output, error) {
 	sort.SliceStable(activos, func(i, j int) bool { return len(activos[i].grupos) < len(activos[j].grupos) })
 	sv := &solver{cursos: activos}
 	sv.dfs(0)
-	out.Total = len(sv.plans)
+	out.Total = sv.total
 	out.Truncado = sv.truncado
 	if out.Total == 0 {
 		out.Diagnostico = diagnosticar(activos)
 		return out, nil
 	}
-	sort.Slice(sv.plans, func(i, j int) bool {
-		if sv.plans[i].score != sv.plans[j].score {
-			return sv.plans[i].score < sv.plans[j].score
-		}
-		return sv.plans[i].key < sv.plans[j].key
-	})
+	planes := make([]Plan, len(sv.mejores))
+	copy(planes, sv.mejores)
+	sort.Slice(planes, func(i, j int) bool { return mejor(planes[i], planes[j]) })
 	n := in.MaxResultados
 	if n <= 0 {
 		n = defResultados
@@ -519,10 +602,10 @@ func (s *Service) Planear(ctx context.Context, in Input) (Output, error) {
 	if n > 5 {
 		n = 5
 	}
-	if n > len(sv.plans) {
-		n = len(sv.plans)
+	if n > len(planes) {
+		n = len(planes)
 	}
-	out.Planes = sv.plans[:n]
+	out.Planes = planes[:n]
 	return out, nil
 }
 

@@ -19,24 +19,25 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/USUARIO/univalle-mcp/internal/directorio"
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
-	"github.com/USUARIO/univalle-mcp/internal/menu"
-	"github.com/USUARIO/univalle-mcp/internal/sira"
+	"github.com/Nicoramirezc/mcp-univalle/internal/directorio"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/menu"
+	"github.com/Nicoramirezc/mcp-univalle/internal/sira"
 )
 
 var version = "dev"
 
 const instructions = `Información pública de la Universidad del Valle (Cali, Colombia).
 
-REGLA OBLIGATORIA: para cualquier pregunta sobre la Universidad del Valle (menú, directorio, personas, dependencias, edificios, urgencias, horarios, cupos, calendario académico, reglamento estudiantil, fechas de matrícula o de clases) usa SIEMPRE estas herramientas. No uses búsqueda web ni el navegador, y no abras los enlaces que devuelven: el MCP ya descarga e interpreta las páginas y los PDF. Si una herramienta falla, reintenta cambiando la consulta (código en vez de nombre, otra sede, sin_pdf, otro nivel) y explica el error; nunca recurras a la web.
+REGLA: para cualquier pregunta sobre la Universidad del Valle (menú, directorio, personas, dependencias, edificios, urgencias, horarios, cupos, docentes, calendario académico, reglamento estudiantil, fechas de matrícula o de clases) usa SIEMPRE estas herramientas. No abras los enlaces que devuelven: el MCP ya descarga e interpreta las páginas y los PDF. Si una herramienta falla, reintenta cambiando la consulta (código en vez de nombre, otra sede, sin_pdf, otro nivel) y explica el error. Solo si todas fallan, puedes buscar en la web como último recurso, citando claramente la fuente.
 
 - restaurante_menu: almuerzo del Restaurante Universitario.
 - directorio_buscar: contacto de personas, dependencias, edificios y números de urgencia.
-- horarios_buscar: horarios de una asignatura (incluye electivas complementarias).
-- cupos_consultar: cupos otorgados, matriculados y disponibles por grupo.
+- horarios_buscar: horarios de una asignatura (incluye electivas complementarias); acepta un docente para filtrar grupos.
+- cupos_consultar: cupos otorgados, matriculados y disponibles por grupo; acepta un docente para filtrar grupos.
+- docente_horarios: qué dicta un docente, con grupo, horario, salón y horas semanales.
 - calendario_academico: calendarios y fechas oficiales (resolución vigente y texto de los PDF); también una resolución concreta por número y año.
-- planear_horario: combinaciones de grupos sin choques para varias materias.
+- planear_horario: combinaciones de grupos sin choques para varias materias; acepta bloqueos (otra materia o trabajo).
 - reglamento_consultar: artículos del reglamento estudiantil (pregrado y posgrado; si no indicas nivel, consulta ambos).
 Los datos vienen de páginas oficiales y pueden estar desactualizados: cita la fuente y los avisos que devuelva la herramienta.`
 
@@ -87,6 +88,10 @@ var (
 				"type":        "string",
 				"description": "Código de sede de 2 dígitos (por defecto 00 = CALI).",
 			},
+			"docente": map[string]any{
+				"type":        "string",
+				"description": "Opcional: nombre, apellido o correo del docente para dejar solo sus grupos.",
+			},
 		},
 		"required": []string{"consulta"},
 	}
@@ -105,6 +110,7 @@ type buscarArgs struct {
 type siraArgs struct {
 	Consulta string `json:"consulta"`
 	Sede     string `json:"sede"`
+	Docente  string `json:"docente"`
 }
 
 func parseArgs(req *mcp.CallToolRequest, v any) error {
@@ -201,7 +207,8 @@ func main() {
 		Name: "horarios_buscar",
 		Description: "Horarios de una asignatura de la Universidad del Valle en la programación académica pública (SIRA): " +
 			"grupos, franjas, salón y docente. Busca por código (por ejemplo 111021C) o por nombre ('cálculo'), e incluye " +
-			"electivas complementarias. Si varias materias coinciden, devuelve los códigos para precisar la consulta.",
+			"electivas complementarias. Si varias materias coinciden, devuelve los códigos para precisar la consulta. " +
+			"Puedes pasar 'docente' para dejar solo los grupos de esa persona.",
 		InputSchema: siraSchema,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -213,6 +220,7 @@ func main() {
 		if err != nil {
 			return result(err.Error(), true), nil
 		}
+		out = sira.FiltrarDocente(out, in.Docente)
 		return result(out.String(), false), nil
 	})
 
@@ -220,7 +228,7 @@ func main() {
 		Name: "cupos_consultar",
 		Description: "Estado de cupos de una asignatura de la Universidad del Valle (SIRA): otorgados, matriculados y " +
 			"disponibles por grupo y programa. Busca por código o por nombre. Si varias materias coinciden, devuelve los " +
-			"códigos para precisar la consulta.",
+			"códigos para precisar la consulta. Puedes pasar 'docente' para dejar solo los grupos de esa persona.",
 		InputSchema: siraSchema,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -232,10 +240,11 @@ func main() {
 		if err != nil {
 			return result(err.Error(), true), nil
 		}
+		out = sira.FiltrarDocente(out, in.Docente)
 		return result(out.String(), false), nil
 	})
 
-	registerExtra(server, httpc, siraSvc)
+	registerExtra(server, httpc, siraSvc, dirSvc)
 	logger.Printf("iniciado (versión %s)", version)
 	if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil {
 		logger.Printf("el servidor terminó con error: %v", err)

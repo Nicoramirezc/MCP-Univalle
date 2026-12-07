@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
 )
 
 // Los archivos de testdata/ son HTML REAL descargado con

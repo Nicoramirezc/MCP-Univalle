@@ -9,11 +9,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/USUARIO/univalle-mcp/internal/calendario"
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
-	"github.com/USUARIO/univalle-mcp/internal/planear"
-	"github.com/USUARIO/univalle-mcp/internal/reglamento"
-	"github.com/USUARIO/univalle-mcp/internal/sira"
+	"github.com/Nicoramirezc/mcp-univalle/internal/calendario"
+	"github.com/Nicoramirezc/mcp-univalle/internal/directorio"
+	"github.com/Nicoramirezc/mcp-univalle/internal/docente"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/planear"
+	"github.com/Nicoramirezc/mcp-univalle/internal/reglamento"
+	"github.com/Nicoramirezc/mcp-univalle/internal/sira"
 )
 
 // Herramientas añadidas en la rama feature/calendario-planear-reglamento.
@@ -80,6 +82,11 @@ var (
 				"items":       map[string]any{"type": "string"},
 				"description": "Grupos que ya tiene, como CÓDIGO:GRUPO, por ejemplo ['111021C:02'].",
 			},
+			"bloqueos": map[string]any{
+				"type":        "array",
+				"items":       map[string]any{"type": "string"},
+				"description": "Franjas ya ocupadas (trabajo, otra materia): DÍA HH:MM-HH:MM, por ejemplo ['LUN 14:00-18:00', 'MIE 07:00-09:00'].",
+			},
 			"incluir_sin_cupo": map[string]any{
 				"type":        "boolean",
 				"description": "true para considerar también grupos sin cupo disponible.",
@@ -115,6 +122,25 @@ var (
 		},
 		"required": []string{"consulta"},
 	}
+
+	docenteSchema = map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"docente": map[string]any{
+				"type":        "string",
+				"description": "Nombre completo (recomendado), apellido o correo del docente. Si hay homónimos, devuelve la lista para precisar.",
+			},
+			"unidad": map[string]any{
+				"type":        "string",
+				"description": "Código o nombre de la unidad académica (750 = EISC, 'sistemas'); acepta varias separadas por coma ('750,700'). Si se omite, se deduce del directorio; si no, usa 750.",
+			},
+			"sede": map[string]any{
+				"type":        "string",
+				"description": "Código de sede de 2 dígitos (por defecto 00 = CALI).",
+			},
+		},
+		"required": []string{"docente"},
+	}
 )
 
 type calendarioArgs struct {
@@ -132,6 +158,7 @@ type planearArgs struct {
 	HoraMax        string   `json:"hora_max"`
 	EvitarDocentes []string `json:"evitar_docentes"`
 	Fijar          []string `json:"fijar"`
+	Bloqueos       []string `json:"bloqueos"`
 	IncluirSinCupo bool     `json:"incluir_sin_cupo"`
 	MaxResultados  int      `json:"max_resultados"`
 }
@@ -142,11 +169,37 @@ type reglamentoArgs struct {
 	Limite   int    `json:"limite"`
 }
 
-func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Service) {
+type docenteArgs struct {
+	Docente string `json:"docente"`
+	Unidad  string `json:"unidad"`
+	Sede    string `json:"sede"`
+}
+
+func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Service, dirSvc *directorio.Service) {
 	calSvc := &calendario.Service{HTTP: httpc}
 	planSvc := planear.New(siraSvc)
 	regSvc := reglamento.New(httpc)
+	docSvc := docente.New(siraSvc, dirSvc)
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
+
+	server.AddTool(&mcp.Tool{
+		Name: "docente_horarios",
+		Description: "Qué dicta un docente de la Universidad del Valle: resuelve su nombre en el directorio (para distinguir " +
+			"homónimos), lee la programación de su unidad académica en SIRA y devuelve asignatura, grupo, horario, salón y " +
+			"horas semanales. Úsala para '¿qué clases dicta Raúl Gutiérrez?' o '¿a qué hora es clase de Juan Pérez?'.",
+		InputSchema: docenteSchema,
+		Annotations: ro,
+	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var in docenteArgs
+		if err := parseArgs(req, &in); err != nil {
+			return result("argumentos inválidos: "+err.Error(), true), nil
+		}
+		out, err := docSvc.Consultar(ctx, docente.Input{Docente: in.Docente, Unidad: in.Unidad, Sede: in.Sede})
+		if err != nil {
+			return result(err.Error(), true), nil
+		}
+		return result(out.String(), false), nil
+	})
 
 	server.AddTool(&mcp.Tool{
 		Name: "calendario_academico",
@@ -172,8 +225,8 @@ func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Servic
 	server.AddTool(&mcp.Tool{
 		Name: "planear_horario",
 		Description: "Arma combinaciones de grupos SIN choques de horario para varias asignaturas (SIRA), aunque cada materia tenga " +
-			"20 o más grupos. Acepta condiciones: días libres, rango de horas, docentes a evitar, grupos ya fijados y el programa del " +
-			"estudiante (para contar solo los cupos que le sirven). Ordena por menos días en el campus y menos huecos. " +
+			"20 o más grupos. Acepta condiciones: días libres, rango de horas, docentes a evitar, grupos ya fijados, bloqueos " +
+			"(trabajo u otra clase) y el programa del estudiante (para contar solo los cupos que le sirven). Ordena por menos días en el campus y menos huecos. " +
 			"Si un nombre es ambiguo, devuelve los códigos para repetir la consulta.",
 		InputSchema: planearSchema,
 		Annotations: ro,
@@ -185,7 +238,7 @@ func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Servic
 		out, err := planSvc.Planear(ctx, planear.Input{
 			Materias: in.Materias, Sede: in.Sede, Programa: in.Programa, DiasLibres: in.DiasLibres,
 			HoraMin: in.HoraMin, HoraMax: in.HoraMax, EvitarDocentes: in.EvitarDocentes, Fijar: in.Fijar,
-			IncluirSinCupo: in.IncluirSinCupo, MaxResultados: in.MaxResultados,
+			Bloqueos: in.Bloqueos, IncluirSinCupo: in.IncluirSinCupo, MaxResultados: in.MaxResultados,
 		})
 		if err != nil {
 			return result(err.Error(), true), nil

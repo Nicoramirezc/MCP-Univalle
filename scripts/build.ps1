@@ -1,6 +1,6 @@
 # Compila el binario para Windows y, con -Pack, genera el .mcpb
 # Uso:   .\scripts\build.ps1            -> dist\univalle-mcp.exe
-#        .\scripts\build.ps1 -Pack      -> además dist\univalle-mcp-win32-x64.mcpb (requiere Node.js)
+#        .\scripts\build.ps1 -Pack      -> además dist\univalle-mcp-win32-amd64.mcpb (requiere Node.js)
 param(
     [string]$Version = "0.1.0",
     [switch]$Pack
@@ -22,8 +22,10 @@ if ($Pack) {
     $m = Get-Content manifest.json -Raw | ConvertFrom-Json
     $m.version = $Version
     $m.compatibility.platforms = @("win32")
+    $m.server.entry_point = "server/univalle-mcp.exe"
+    $m.server.mcp_config.command = '${__dirname}/server/univalle-mcp.exe'
     $m | ConvertTo-Json -Depth 10 | Set-Content "$bundle\manifest.json" -Encoding utf8
 
-    npx -y @anthropic-ai/mcpb pack $bundle "dist\univalle-mcp-win32-x64.mcpb"
-    Write-Host "Paquete listo: dist\univalle-mcp-win32-x64.mcpb"
+    npx -y @anthropic-ai/mcpb pack $bundle "dist\univalle-mcp-win32-amd64.mcpb"
+    Write-Host "Paquete listo: dist\univalle-mcp-win32-amd64.mcpb"
 }

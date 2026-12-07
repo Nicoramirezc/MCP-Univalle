@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/USUARIO/univalle-mcp/internal/textutil"
+	"github.com/Nicoramirezc/mcp-univalle/internal/textutil"
 )
 
 // Fixture RECONSTRUIDO a partir de lo observado en la página (no es el HTML

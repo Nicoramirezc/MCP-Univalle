@@ -23,8 +23,8 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
-	"github.com/USUARIO/univalle-mcp/internal/textutil"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/textutil"
 )
 
 const (
@@ -35,6 +35,8 @@ const (
 
 	SedeCali    = "00"
 	ecTTL       = 30 * time.Minute
+	detTTL      = 10 * time.Minute
+	unidadTTL   = 30 * time.Minute
 	maxOpciones = 20
 	maxGrupos   = 60
 )
@@ -98,18 +100,43 @@ type ecEntry struct {
 	at       time.Time
 }
 
-// Service consulta SIRA y cachea la lista de electivas complementarias.
+type detEntry struct {
+	cursos []Curso
+	at     time.Time
+}
+
+type unidadEntry struct {
+	cursos []Curso
+	at     time.Time
+}
+
+type unidadCall struct {
+	done   chan struct{}
+	cursos []Curso
+	err    error
+}
+
+// Service consulta SIRA y cachea la lista de electivas y los detalles.
 type Service struct {
 	HTTP *httpx.Client
 	Now  func() time.Time
 
-	mu sync.Mutex
-	ec map[string]ecEntry
+	mu    sync.Mutex
+	ec    map[string]ecEntry
+	det   map[string]detEntry
+	uni   map[string]unidadEntry
+	unidC map[string]*unidadCall
 }
 
 // New crea el servicio.
 func New(h *httpx.Client) *Service {
-	return &Service{HTTP: h, ec: map[string]ecEntry{}}
+	return &Service{
+		HTTP:  h,
+		ec:    map[string]ecEntry{},
+		det:   map[string]detEntry{},
+		uni:   map[string]unidadEntry{},
+		unidC: map[string]*unidadCall{},
+	}
 }
 
 func (s *Service) now() time.Time {
@@ -131,7 +158,13 @@ func (s *Service) Cupos(ctx context.Context, consulta, sede string) (Output, err
 
 func (s *Service) buscar(ctx context.Context, consulta, sede string, cupos bool) (Output, error) {
 	sede = normalizarSede(sede)
-	out := Output{Consulta: textutil.Clean(consulta), Sede: sede, Cupos: cupos, Fuente: Base}
+	out := Output{
+		Consulta:     textutil.Clean(consulta),
+		Sede:         sede,
+		Cupos:        cupos,
+		Fuente:       Base,
+		ConsultadoEn: s.now().In(textutil.Bogota).Format(time.RFC3339),
+	}
 	if out.Consulta == "" {
 		return out, errors.New("indica el código o el nombre de la asignatura")
 	}
@@ -139,13 +172,11 @@ func (s *Service) buscar(ctx context.Context, consulta, sede string, cupos bool)
 		return out, fmt.Errorf("sede no válida %q: usa el código de 2 dígitos (00 = CALI)", sede)
 	}
 
-	opts, aviso, err := s.resolver(ctx, out.Consulta, sede)
+	opts, avisos, err := s.resolver(ctx, out.Consulta, sede)
 	if err != nil {
 		return out, err
 	}
-	if aviso != "" {
-		out.Advertencias = append(out.Advertencias, aviso)
-	}
+	out.Advertencias = append(out.Advertencias, avisos...)
 	if len(opts) == 0 {
 		out.Advertencias = append(out.Advertencias,
 			"No encontré la asignatura en la programación publicada; prueba con el código exacto o con otra parte del nombre.")
@@ -166,7 +197,6 @@ func (s *Service) buscar(ctx context.Context, consulta, sede string, cupos bool)
 		return out, nil
 	}
 	out.Cursos = cursos
-	out.ConsultadoEn = s.now().In(textutil.Bogota).Format(time.RFC3339)
 	return out, nil
 }
 
@@ -182,25 +212,42 @@ func normalizarSede(sede string) string {
 }
 
 // resolver convierte lo que escribió el usuario en uno o varios códigos.
-func (s *Service) resolver(ctx context.Context, consulta, sede string) ([]Opcion, string, error) {
+func (s *Service) resolver(ctx context.Context, consulta, sede string) ([]Opcion, []string, error) {
 	if codeRe.MatchString(consulta) {
-		return []Opcion{{Codigo: strings.ToUpper(consulta)}}, "", nil
+		return []Opcion{{Codigo: strings.ToUpper(consulta)}}, nil, nil
 	}
 	opts, err := s.porNombre(ctx, consulta, sede)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
-	if len(opts) > 0 {
-		return opts, "", nil
-	}
-	// No está en la programación regular: buscar en electivas complementarias.
-	opts, err = s.electivas(ctx, sede, consulta)
+	// Las electivas también se buscan cuando el nombre ya aparece en la
+	// programación regular: una materia homónima puede quedar oculta.
+	elec, err := s.electivas(ctx, sede, consulta)
+	var avisos []string
 	if err != nil {
 		// Las electivas son un complemento: si fallan, la búsqueda principal
 		// sigue siendo válida y se avisa en vez de abortar con un error.
-		return nil, err.Error(), nil
+		avisos = append(avisos, err.Error())
+	} else {
+		vistos := map[string]bool{}
+		for _, op := range opts {
+			vistos[op.Codigo] = true
+		}
+		for _, op := range elec {
+			if !vistos[op.Codigo] {
+				opts = append(opts, op)
+				vistos[op.Codigo] = true
+			}
+		}
 	}
-	return opts, "", nil
+	sort.Slice(opts, func(i, j int) bool { return opts[i].Nombre < opts[j].Nombre })
+	if len(opts) > maxOpciones {
+		avisos = append(avisos, fmt.Sprintf(
+			"Hay %d materias que coinciden; muestro %d por orden alfabético. Usa una palabra más o el código exacto para no dejar fuera la que buscas.",
+			len(opts), maxOpciones))
+		opts = opts[:maxOpciones]
+	}
+	return opts, avisos, nil
 }
 
 // porNombre consulta el buscador del SIRA con un patrón difuso y filtra por
@@ -235,10 +282,6 @@ func (s *Service) porNombre(ctx context.Context, consulta, sede string) ([]Opcio
 	out := make([]Opcion, 0, len(agg))
 	for _, op := range agg {
 		out = append(out, op)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Nombre < out[j].Nombre })
-	if len(out) > maxOpciones {
-		out = out[:maxOpciones]
 	}
 	return out, nil
 }
@@ -385,6 +428,15 @@ func codigoNombre(s string) (codigo, nombre string, ok bool) {
 }
 
 func (s *Service) detalle(ctx context.Context, codigo, sede string, cupos bool) ([]Curso, error) {
+	clave := codigo + "|" + sede + "|" + strconv.FormatBool(cupos)
+	s.mu.Lock()
+	if e, ok := s.det[clave]; ok && s.now().Sub(e.at) < detTTL {
+		cursos := e.cursos
+		s.mu.Unlock()
+		return cursos, nil
+	}
+	s.mu.Unlock()
+
 	accion := "desplegarFormularioConsultarProgramacion"
 	boton := "Consultar Programación Académica"
 	if cupos {
@@ -413,10 +465,140 @@ func (s *Service) detalle(ctx context.Context, codigo, sede string, cupos bool) 
 		return nil, fmt.Errorf("no pude consultar la asignatura %s en SIRA: %w", codigo, err)
 	}
 
+	var cursos []Curso
 	if cupos {
-		return parseCupos(body)
+		cursos, err = parseCupos(body)
+	} else {
+		cursos, err = parseHorarios(body)
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.det[clave] = detEntry{cursos: cursos, at: s.now()}
+	s.mu.Unlock()
+	return cursos, nil
+}
+
+// ProgramacionUnidad descarga la programación de una unidad académica (por
+// ejemplo 750 = EISC). Se cachea 30 min y las llamadas simultáneas comparten
+// la misma descarga.
+func (s *Service) ProgramacionUnidad(ctx context.Context, unidad, sede string) ([]Curso, error) {
+	sede = normalizarSede(sede)
+	unidad = strings.ToUpper(strings.TrimSpace(unidad))
+	if unidad == "" {
+		return nil, errors.New("indica el código de la unidad académica (por ejemplo 750 = EISC)")
+	}
+	if !sedeRe.MatchString(sede) {
+		return nil, fmt.Errorf("sede no válida %q: usa el código de 2 dígitos (00 = CALI)", sede)
+	}
+	clave := unidad + "|" + sede
+
+	s.mu.Lock()
+	if e, ok := s.uni[clave]; ok && s.now().Sub(e.at) < unidadTTL {
+		cursos := e.cursos
+		s.mu.Unlock()
+		return cursos, nil
+	}
+	if c, ok := s.unidC[clave]; ok {
+		s.mu.Unlock()
+		select {
+		case <-c.done:
+			return c.cursos, c.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &unidadCall{done: make(chan struct{})}
+	s.unidC[clave] = call
+	s.mu.Unlock()
+
+	cursos, err := s.descargarUnidad(ctx, unidad, sede)
+
+	s.mu.Lock()
+	if err == nil {
+		s.uni[clave] = unidadEntry{cursos: cursos, at: s.now()}
+	}
+	delete(s.unidC, clave)
+	call.cursos, call.err = cursos, err
+	close(call.done)
+	s.mu.Unlock()
+	return cursos, err
+}
+
+func (s *Service) descargarUnidad(ctx context.Context, unidad, sede string) ([]Curso, error) {
+	form := url.Values{}
+	form.Set("fac_codigo", "")
+	form.Set("sed_codigo", sede)
+	form.Set("grupo", "")
+	form.Set("agp_asi_codigo", "")
+	form.Set("wincomboagp_asi_codigo", "")
+	form.Set("una_codigo", unidad)
+	form.Set("pra_codigo", "")
+	form.Set("tipo_consulta", "desplegarFormularioConsultarProgramacion")
+	form.Set("accion", "Consultar Programación Académica")
+	body, err := s.HTTP.NewSession().PostFormLatin1(ctx, Base, form)
+	if err != nil {
+		return nil, fmt.Errorf("no pude consultar la unidad %s en SIRA: %w", unidad, err)
 	}
 	return parseHorarios(body)
+}
+
+// FiltrarDocente deja solo los grupos cuyo docente (nombre o correo) contiene
+// todas las palabras de q.
+func FiltrarDocente(o Output, q string) Output {
+	toks := strings.Fields(textutil.Fold(q))
+	if len(toks) == 0 || len(o.Cursos) == 0 {
+		return o
+	}
+	var cursos []Curso
+	for _, c := range o.Cursos {
+		var gs []Grupo
+		for _, g := range c.Grupos {
+			d := textutil.Fold(g.Docente)
+			ok := true
+			for _, t := range toks {
+				if !strings.Contains(d, t) {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				gs = append(gs, g)
+			}
+		}
+		if len(gs) > 0 {
+			c.Grupos = gs
+			cursos = append(cursos, c)
+		}
+	}
+	o.Cursos = cursos
+	if len(cursos) == 0 {
+		o.Advertencias = append(o.Advertencias,
+			fmt.Sprintf("Ningún grupo de esa asignatura tiene un docente que coincida con %q.", q))
+	}
+	return o
+}
+
+var rangoRe = regexp.MustCompile(`(?i)^(LUN|MAR|MI[EÉ]|JUE|VIE|S[ÁA]B|DOM):\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})`)
+
+// HorasSemanales suma la duración de las franjas de un grupo, en minutos.
+func HorasSemanales(horario []string) int {
+	total := 0
+	for _, h := range horario {
+		m := rangoRe.FindStringSubmatch(textutil.Clean(h))
+		if m == nil {
+			continue
+		}
+		h1, _ := strconv.Atoi(m[2])
+		m1, _ := strconv.Atoi(m[3])
+		h2, _ := strconv.Atoi(m[4])
+		m2, _ := strconv.Atoi(m[5])
+		if d := (h2*60 + m2) - (h1*60 + m1); d > 0 {
+			total += d
+		}
+	}
+	return total
 }
 
 func parseHorarios(body []byte) ([]Curso, error) {

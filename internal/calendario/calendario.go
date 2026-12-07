@@ -14,19 +14,21 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
-	"github.com/USUARIO/univalle-mcp/internal/pdftext"
-	"github.com/USUARIO/univalle-mcp/internal/textutil"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/pdftext"
+	"github.com/Nicoramirezc/mcp-univalle/internal/textutil"
 )
 
 const (
 	// Fuente es la lista oficial de resoluciones del Consejo Académico.
 	Fuente         = "https://secretariageneral.univalle.edu.co/ca-resoluciones"
 	listTTL        = 30 * time.Minute
+	pdfTTL         = 6 * time.Hour
 	maxFamilias    = 5
 	maxPDFs        = 4
 	maxCharsPDF    = 3500
@@ -513,9 +515,43 @@ type Output struct {
 	ConsultadoEn string
 }
 
+type pdfEntry struct {
+	texto string
+	at    time.Time
+}
+
 // Service consulta la lista y los PDF.
 type Service struct {
 	HTTP *httpx.Client
+
+	mu   sync.Mutex
+	pdfs map[string]pdfEntry
+}
+
+// textoPDF extrae el texto una sola vez por URL y lo cachea.
+func (s *Service) textoPDF(ctx context.Context, rawURL string) (string, error) {
+	s.mu.Lock()
+	if s.pdfs == nil {
+		s.pdfs = map[string]pdfEntry{}
+	}
+	if e, ok := s.pdfs[rawURL]; ok && time.Since(e.at) < pdfTTL {
+		s.mu.Unlock()
+		return e.texto, nil
+	}
+	s.mu.Unlock()
+
+	b, err := s.HTTP.FetchPDF(ctx, rawURL)
+	if err != nil {
+		return "", err
+	}
+	txt, err := pdftext.Text(b)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.pdfs[rawURL] = pdfEntry{texto: txt, at: time.Now()}
+	s.mu.Unlock()
+	return txt, nil
 }
 
 // Consultar busca calendarios que coincidan con la consulta.
@@ -565,18 +601,13 @@ func (s *Service) Consultar(ctx context.Context, in Input) (Output, error) {
 			if i == 0 {
 				t.Etiqueta += " (base)"
 			}
-			b, err := s.HTTP.FetchPDF(ctx, r.URL)
-			if err == nil {
-				var txt string
-				if txt, err = pdftext.Text(b); err == nil {
-					if out.Exacta {
-						t.Contenido = recortarExtremos(txt, maxCharsExacta)
-					} else {
-						t.Contenido = textutil.Truncate(txt, maxCharsPDF)
-					}
+			if txt, err := s.textoPDF(ctx, r.URL); err == nil {
+				if out.Exacta {
+					t.Contenido = recortarExtremos(txt, maxCharsExacta)
+				} else {
+					t.Contenido = textutil.Truncate(txt, maxCharsPDF)
 				}
-			}
-			if err != nil {
+			} else {
 				t.Error = err.Error()
 			}
 			out.Textos = append(out.Textos, t)

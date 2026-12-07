@@ -4,7 +4,7 @@
   "display_name": "Univalle",
   "version": "0.1.0",
   "description": "Menú del Restaurante Universitario, directorio, horarios, cupos, calendario académico, planeador de horarios y reglamento estudiantil de la Universidad del Valle.",
-  "author": { "name": "TU NOMBRE" },
+  "author": { "name": "Nicolas Ramirez" },
   "server": {
     "type": "binary",
     "entry_point": "server/univalle-mcp",
@@ -29,6 +29,10 @@
     {
       "name": "cupos_consultar",
       "description": "Cupos otorgados, matriculados y disponibles por grupo y programa de una asignatura."
+    },
+    {
+      "name": "docente_horarios",
+      "description": "Qué dicta un docente: asignatura, grupo, horario, salón y horas semanales, con su unidad académica."
     },
     {
       "name": "calendario_academico",

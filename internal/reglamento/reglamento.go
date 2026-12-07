@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"regexp"
 	"sort"
@@ -19,9 +20,9 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
-	"github.com/USUARIO/univalle-mcp/internal/pdftext"
-	"github.com/USUARIO/univalle-mcp/internal/textutil"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/pdftext"
+	"github.com/Nicoramirezc/mcp-univalle/internal/textutil"
 )
 
 const (
@@ -110,11 +111,17 @@ type Output struct {
 	ConsultadoEn string
 }
 
-func normNivel(s string) string {
-	if strings.HasPrefix(textutil.Fold(s), "pos") {
-		return "posgrado"
+func normNivel(s string) (string, bool) {
+	f := textutil.Fold(s)
+	switch {
+	case f == "":
+		return "pregrado", true
+	case strings.HasPrefix(f, "pos"):
+		return "posgrado", true
+	case strings.HasPrefix(f, "pre"):
+		return "pregrado", true
 	}
-	return "pregrado"
+	return "pregrado", false
 }
 
 func urlNivel(n string) string {
@@ -423,7 +430,21 @@ func stem(t string) string {
 func buscar(ts []Trozo, toks []string, limite int, exacto string) []Trozo {
 	type sc struct {
 		t     Trozo
-		score int
+		score float64
+	}
+	// IDF: una palabra que aparece en pocos artículos ("reintegro") pesa más
+	// que una común ("estudiante").
+	total := float64(len(ts))
+	idf := map[string]float64{}
+	for _, k := range toks {
+		st := stem(k)
+		df := 0
+		for _, t := range ts {
+			if strings.Contains(t.fold, st) {
+				df++
+			}
+		}
+		idf[st] = math.Log((total+1)/float64(df+1)) + 1
 	}
 	var res []sc
 	for _, t := range ts {
@@ -431,7 +452,8 @@ func buscar(ts []Trozo, toks []string, limite int, exacto string) []Trozo {
 			res = append(res, sc{t, 1 << 20})
 			continue
 		}
-		presentes, veces := 0, 0
+		presentes := 0
+		score := 0.0
 		head := t.fold
 		if len(head) > 120 {
 			head = head[:120]
@@ -443,16 +465,20 @@ func buscar(ts []Trozo, toks []string, limite int, exacto string) []Trozo {
 				continue
 			}
 			presentes++
-			if n > 5 {
-				n = 5
+			score += idf[st]
+			if n > 1 {
+				extra := n - 1
+				if extra > 3 {
+					extra = 3
+				}
+				score += idf[st] * 0.15 * float64(extra)
 			}
-			veces += n
 			if strings.Contains(head, st) {
-				veces += 3
+				score += idf[st] * 2
 			}
 		}
 		if presentes > 0 {
-			res = append(res, sc{t, presentes*10 + veces})
+			res = append(res, sc{t, float64(presentes)*5 + score})
 		}
 	}
 	sort.SliceStable(res, func(i, j int) bool { return res[i].score > res[j].score })
@@ -471,8 +497,12 @@ func buscar(ts []Trozo, toks []string, limite int, exacto string) []Trozo {
 
 // Consultar busca artículos relacionados con la consulta.
 func (s *Service) Consultar(ctx context.Context, in Input) (Output, error) {
-	nivel := normNivel(in.Nivel)
+	nivel, valido := normNivel(in.Nivel)
 	out := Output{Consulta: textutil.Clean(in.Consulta), Nivel: nivel, Fuente: urlNivel(nivel)}
+	if !valido {
+		out.Advertencias = append(out.Advertencias, fmt.Sprintf(
+			"Nivel %q no reconocido; consulté pregrado. Usa 'pregrado' o 'posgrado'.", textutil.Clean(in.Nivel)))
+	}
 	toks := tokens(out.Consulta)
 	exacto := ""
 	if n := numeroArticulo(out.Consulta); n != "" {

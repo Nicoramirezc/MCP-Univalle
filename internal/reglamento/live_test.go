@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/USUARIO/univalle-mcp/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
 )
 
 func TestLiveConteoArticulos(t *testing.T) {
