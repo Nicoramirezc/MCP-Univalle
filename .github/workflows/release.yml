@@ -61,6 +61,14 @@ jobs:
              | .server.mcp_config.command=$cmd' manifest.json > bundle/manifest.json
           npx -y @anthropic-ai/mcpb pack bundle "${OUT}.mcpb"
           sha256sum "${OUT}.mcpb" > "${OUT}.mcpb.sha256"
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            (cd bundle/server && zip -q "../../${OUT}.zip" "univalle-mcp.exe")
+            ARCHIVO="${OUT}.zip"
+          else
+            tar -czf "${OUT}.tar.gz" -C bundle/server univalle-mcp
+            ARCHIVO="${OUT}.tar.gz"
+          fi
+          sha256sum "${ARCHIVO}" > "${OUT}.archive.sha256"
           echo "OUT=${OUT}" >> "$GITHUB_ENV"
       - name: Verificar el contenido del .mcpb
         run: |
@@ -78,6 +86,8 @@ jobs:
           name: bundle-${{ matrix.platform }}-${{ matrix.goarch }}
           path: |
             *.mcpb
+            *.zip
+            *.tar.gz
             *.sha256
 
   smoke:
@@ -99,6 +109,12 @@ jobs:
           smoke/server/univalle-mcp --version
           npx -y @modelcontextprotocol/inspector --cli smoke/server/univalle-mcp --method tools/list --strict | tee inspector.txt
           if grep -q "Schema portability" inspector.txt; then echo "El Inspector reportó problemas"; exit 1; fi
+          sha256sum -c univalle-mcp-*-linux-amd64.archive.sha256
+          mkdir -p raw
+          tar -xzf univalle-mcp-*-linux-amd64.tar.gz -C raw
+          test -x raw/univalle-mcp
+          raw/univalle-mcp --version
+          raw/univalle-mcp install opencode --print | grep -q '"univalle"'
 
   release:
     needs: smoke

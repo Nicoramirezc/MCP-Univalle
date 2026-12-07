@@ -5,7 +5,9 @@ Escrito en Go: un solo binario, sin runtime ni claves de API. Las descargas
 (páginas y PDF) se guardan en caché en memoria y en disco para responder rápido
 y sin volver a bajar lo que no cambió.
 
-## Instalar (sin saber programar)
+## Instalar
+
+### Claude Desktop (sin saber programar)
 
 1. Entra a [Releases](https://github.com/Nicoramirezc/MCP-Univalle/releases).
 2. Descarga el archivo `.mcpb` de tu sistema (el número de versión cambia; usa el del Release más reciente):
@@ -16,13 +18,74 @@ y sin volver a bajar lo que no cambió.
 3. Ábrelo con doble clic. Claude Desktop lo instala y pide confirmación.
 4. Reinicia Claude Desktop y prueba: *"¿Qué hay de almuerzo hoy?"*.
 
-Para preguntar por un docente, pídelo por nombre completo. Si es de una escuela
-distinta a Ingeniería de Sistemas (EISC), indícale la unidad (por ejemplo
-`700`); si no, la herramienta usa `750` y te avisa.
-
 No necesitas instalar Go, Node ni nada más: el `.mcpb` ya trae el programa.
 Si quieres comprobar la descarga, el `.sha256` publicado junto al archivo tiene
 su huella.
+
+### OpenCode
+
+OpenCode no lee `.mcpb`: usa el binario suelto del Release.
+
+1. Descarga y descomprime el archivo de tu sistema en una carpeta fija:
+   - **Windows:** `...-win32-amd64.zip` (o `...-win32-arm64.zip`).
+   - **macOS:** `...-darwin-arm64.tar.gz` (Apple Silicon) o `...-darwin-amd64.tar.gz` (Intel).
+   - **Linux:** `...-linux-amd64.tar.gz` (o `...-linux-arm64.tar.gz`).
+2. Registra el servidor. El binario conoce su propia ruta:
+   ```sh
+   /ruta/a/univalle-mcp install opencode
+   ```
+   Escribe `mcp.servers.univalle` en tu configuración global
+   (`~/.config/opencode/opencode.json`). Si el archivo tiene comentarios JSONC,
+   no lo toca y te muestra el bloque para pegarlo a mano.
+   Con `--print` solo muestra el bloque, sin escribir nada.
+3. OpenCode detecta el cambio al guardar. Si no aparece, ejecuta `/reload` y
+   prueba: *"¿Qué hay de almuerzo hoy?"*.
+
+También puedes registrar el servidor con el CLI de OpenCode:
+
+```sh
+opencode mcp add univalle --global -- /ruta/a/univalle-mcp
+```
+
+Config manual (OpenCode V2): va bajo `mcp.servers`, **no** bajo `mcp.univalle`,
+y se usa `disabled` (no existe `enabled`):
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "univalle": {
+        "type": "local",
+        "command": ["C:/herramientas/univalle-mcp.exe"],
+        "protocol": "legacy"
+      }
+    }
+  }
+}
+```
+
+`protocol: "legacy"` evita el sondeo al protocolo MCP más nuevo, que este
+servidor todavía no habla.
+
+### Otros clientes MCP (stdio)
+
+Configura el comando con la ruta al binario y sin argumentos. En Windows usa
+`/` o `\\` dentro del JSON: una sola `\` rompe el archivo. En macOS, si lo
+descargaste con el navegador, quita la cuarentena:
+
+```sh
+xattr -d com.apple.quarantine /ruta/a/univalle-mcp
+```
+
+La caché funciona igual en cualquier cliente: `UNIVALLE_CACHE_DIR` cambia su
+ubicación. Si ya tienes Go, también puedes instalarlo con
+`go install github.com/Nicoramirezc/mcp-univalle@latest`; el comando queda como
+`mcp-univalle` en `~/go/bin` y la versión será `dev`.
+
+Para preguntar por un docente, pídelo por nombre completo. Si es de una escuela
+distinta a Ingeniería de Sistemas (EISC), indícale la unidad (por ejemplo
+`700`); si no, la herramienta usa `750` y te avisa.
 
 | Herramienta | Para qué |
 |---|---|
@@ -78,18 +141,21 @@ Dependabot (`.github/dependabot.yml`) lo hace semanalmente en GitHub.
 ## Requisitos
 
 **Para compilar (tú):** Go ≥ 1.24, Git. Node.js solo para empaquetar `.mcpb` y para el Inspector.
-**Para usar (los demás):** Claude Desktop con el `.mcpb`. Nada más.
+**Para usar (los demás):** Claude Desktop con el `.mcpb`, u OpenCode con el binario suelto. Nada más.
 
 ## Dónde va el MCP
 
 - **Código:** `C:\dev\univalle-mcp` (evita carpetas sincronizadas con OneDrive).
 - **Binario en desarrollo:** `C:\dev\univalle-mcp\dist\univalle-mcp.exe`
-- **Conexión en desarrollo:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **Conexión en desarrollo (Claude Desktop):** `%APPDATA%\Claude\claude_desktop_config.json`
   ```json
   { "mcpServers": { "univalle": { "command": "C:/dev/univalle-mcp/dist/univalle-mcp.exe" } } }
   ```
   Reinicia Claude Desktop.
-- **Usuarios:** doble clic en el `.mcpb` (Claude Desktop lo instala solo).
+- **Conexión en desarrollo (OpenCode):** `~/.config/opencode/opencode.json`; ejecuta
+  `.\dist\univalle-mcp.exe install opencode` y OpenCode lo recarga solo.
+- **Usuarios:** doble clic en el `.mcpb` (Claude Desktop) o el binario del
+  `.zip`/`.tar.gz` con `install opencode`.
 
 ## Probar y depurar
 
@@ -103,11 +169,12 @@ universidad cambie su sitio) y guarda el HTML para usarlo como fixture en `testd
 ## Publicar
 ```powershell
 .\scripts\build.ps1 -Pack          # dist\univalle-mcp-win32-amd64.mcpb
-git tag v0.1.0 ; git push --tags   # el workflow prueba, compila las 6 variantes y crea el Release
+git tag vX.Y.Z ; git push --tags   # el workflow prueba, compila las 6 variantes y crea el Release
 ```
-El workflow empaqueta cada binario en su `.mcpb`, publica el `.sha256` y, antes
-de crear el Release, descarga y prueba el `.mcpb` de Linux en un runner limpio
-(además de verificar la estructura de todos los paquetes).
+El workflow publica, por cada variante, el `.mcpb` para Claude Desktop y el
+binario suelto (`.zip` en Windows, `.tar.gz` en Linux/macOS para OpenCode), con
+sus `.sha256`. Antes de crear el Release, descarga y prueba en un runner limpio
+el `.mcpb` y el `.tar.gz` de Linux, incluido `install opencode --print`.
 
 Para el Registry oficial: `mcp-publisher init` genera el `server.json`.
 

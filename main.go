@@ -131,6 +131,10 @@ func result(text string, isError bool) *mcp.CallToolResult {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "install" {
+		os.Exit(runInstall(os.Args[2:]))
+	}
+
 	showVersion := flag.Bool("version", false, "muestra la versión y termina")
 	probeURL := flag.String("probe", "", "depuración: descarga una URL de univalle.edu.co y muestra cómo la interpreta")
 	savePath := flag.String("save", "", "con --probe: guarda el HTML descargado en este archivo")

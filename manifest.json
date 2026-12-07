@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "univalle-mcp",
   "display_name": "Univalle",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Menú del Restaurante Universitario, directorio, horarios, cupos, calendario académico, planeador de horarios y reglamento estudiantil de la Universidad del Valle.",
   "author": { "name": "Nicolas Ramirez" },
   "server": {
