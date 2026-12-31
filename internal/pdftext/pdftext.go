@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/ledongthuc/pdf"
@@ -17,13 +16,55 @@ import (
 // ErrSinTexto: el PDF no trae texto seleccionable (probablemente es una imagen).
 var ErrSinTexto = errors.New("el PDF no tiene texto legible (puede ser un escaneo); abre el enlace")
 
-// Text devuelve el texto del PDF, una línea por renglón y sin líneas vacías.
-func Text(b []byte) (text string, err error) {
+// Paginas devuelve el texto de cada página (índice 0 = página 1), ya normalizado.
+// Las páginas sin texto quedan como cadena vacía; así se conserva la numeración real.
+func Paginas(b []byte) (pages []string, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			text, err = "", fmt.Errorf("no pude leer el PDF: %v", r)
+			pages, err = nil, fmt.Errorf("no pude leer el PDF: %v", r)
 		}
 	}()
+	r, err := abrir(b)
+	if err != nil {
+		return nil, err
+	}
+	total := 0
+	for i := 1; i <= r.NumPage(); i++ {
+		p := r.Page(i)
+		if p.V.IsNull() {
+			pages = append(pages, "")
+			continue
+		}
+		t, err := p.GetPlainText(nil)
+		if err != nil {
+			return nil, fmt.Errorf("no pude extraer el texto de la página %d: %w", i, err)
+		}
+		clean := Normalize(t)
+		total += len(clean)
+		pages = append(pages, clean)
+	}
+	if total < 40 {
+		return nil, ErrSinTexto
+	}
+	return pages, nil
+}
+
+// Text devuelve el texto del PDF, una línea por renglón y sin líneas vacías.
+func Text(b []byte) (text string, err error) {
+	pages, err := Paginas(b)
+	if err != nil {
+		return "", err
+	}
+	var out []string
+	for _, p := range pages {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, "\n"), nil
+}
+
+func abrir(b []byte) (*pdf.Reader, error) {
 	r, err := pdf.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		// Las resoluciones del Consejo Académico vienen cifradas (AES-128) con
@@ -33,21 +74,9 @@ func Text(b []byte) (text string, err error) {
 		}
 	}
 	if err != nil {
-		return "", fmt.Errorf("no pude abrir el PDF: %w", err)
+		return nil, fmt.Errorf("no pude abrir el PDF: %w", err)
 	}
-	rd, err := r.GetPlainText()
-	if err != nil {
-		return "", fmt.Errorf("no pude extraer el texto del PDF: %w", err)
-	}
-	data, err := io.ReadAll(rd)
-	if err != nil {
-		return "", err
-	}
-	text = Normalize(string(data))
-	if len(text) < 40 {
-		return "", ErrSinTexto
-	}
-	return text, nil
+	return r, nil
 }
 
 // descifrar devuelve el PDF sin cifrar cuando tiene contraseña vacía; nil si

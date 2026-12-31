@@ -104,6 +104,31 @@ func TestParseHTMLReal(t *testing.T) {
 	}
 }
 
+func TestImagenesDePagina(t *testing.T) {
+	const page = `<html><body><div class="item-page">
+<img src="/images/Restaurante/bienvenida.png" width="739" height="379" alt="">
+<img src="/images/Restaurante/Fechas_finalizacion.png" width="481" height="641" alt="">
+<img src="/images/Restaurante/Botn compra.png" alt="">
+</div></body></html>`
+	ims := imagenesDePagina([]byte(page))
+	if len(ims) != 2 {
+		t.Fatalf("imágenes = %+v, esperaba 2 afiches", ims)
+	}
+	if !strings.Contains(ims[1].URL, "Fechas_finalizacion") {
+		t.Errorf("no conservó el afiche: %+v", ims)
+	}
+	if ims[1].URL != "https://vicebienestar.univalle.edu.co/images/Restaurante/Fechas_finalizacion.png" {
+		t.Errorf("URL mal resuelta: %s", ims[1].URL)
+	}
+	if ims[1].Ancho != 481 || ims[1].Alto != 641 {
+		t.Errorf("dimensiones: %+v", ims[1])
+	}
+	out := Output{Advertencias: []string{"sin tabla"}, Imagenes: ims, Fuente: Fuente}
+	if !strings.Contains(out.String(), "imagen_leer") || !strings.Contains(out.String(), ims[1].URL) {
+		t.Errorf("String no lista las imágenes:\n%s", out.String())
+	}
+}
+
 func TestOutputString(t *testing.T) {
 	sem, err := Parse([]byte(fixture))
 	if err != nil {

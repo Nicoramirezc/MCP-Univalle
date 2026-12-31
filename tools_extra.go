@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"strings"
@@ -141,6 +142,17 @@ var (
 		"required": []string{"url"},
 	}
 
+	imagenSchema = map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"url": map[string]any{
+				"type":        "string",
+				"description": "URL de una imagen pública de *.univalle.edu.co (por ejemplo un afiche listado por restaurante_menu o pagina_leer).",
+			},
+		},
+		"required": []string{"url"},
+	}
+
 	docenteSchema = map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -198,6 +210,10 @@ type paginaArgs struct {
 	MaxCaracteres int    `json:"max_caracteres"`
 }
 
+type imagenArgs struct {
+	URL string `json:"url"`
+}
+
 func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Service, dirSvc *directorio.Service) {
 	calSvc := &calendario.Service{HTTP: httpc}
 	planSvc := planear.New(siraSvc)
@@ -218,7 +234,8 @@ func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Servic
 	server.AddTool(&mcp.Tool{
 		Name: "pagina_leer",
 		Description: "Lee cualquier página o PDF público de la Universidad del Valle (*.univalle.edu.co, y PDFs públicos de Google Drive) " +
-			"y devuelve el texto limpio, los enlaces útiles y, si el texto es escaso, los datos JSON incrustados en la página. " +
+			"y devuelve el texto limpio, los enlaces útiles, las imágenes/afiches relevantes y, si el texto es escaso, los datos JSON " +
+			"incrustados en la página. En PDFs separa el texto con '--- Página N de M ---' para saber con certeza en qué página está cada dato. " +
 			"Úsala para abrir enlaces que devuelvan otras herramientas o para consultar páginas oficiales fuera de las herramientas " +
 			"específicas. No ejecuta JavaScript ni hace OCR: avisa si la página parece un error o depende de JavaScript.",
 		InputSchema: paginaSchema,
@@ -233,6 +250,29 @@ func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Servic
 			return result(err.Error(), true), nil
 		}
 		return result(out.String(), false), nil
+	})
+
+	server.AddTool(&mcp.Tool{
+		Name: "imagen_leer",
+		Description: "Descarga una imagen pública de *.univalle.edu.co (por ejemplo un afiche del Restaurante Universitario) y la entrega " +
+			"directamente como imagen para que la veas, sin OCR. Si pesa mucho la reduce a JPEG de hasta 1600 px por lado. " +
+			"Úsala cuando restaurante_menu o pagina_leer listen una imagen/afiche relevante.",
+		InputSchema: imagenSchema,
+		Annotations: ro,
+	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var in imagenArgs
+		if err := parseArgs(req, &in); err != nil {
+			return result("argumentos inválidos: "+err.Error(), true), nil
+		}
+		img, err := pagSvc.LeerImagen(ctx, in.URL)
+		if err != nil {
+			return result(err.Error(), true), nil
+		}
+		txt := fmt.Sprintf("Imagen de %s (%dx%d, %s)", img.URL, img.Ancho, img.Alto, img.MIME)
+		return &mcp.CallToolResult{Content: []mcp.Content{
+			&mcp.TextContent{Text: txt},
+			&mcp.ImageContent{Data: []byte(base64.StdEncoding.EncodeToString(img.Data)), MIMEType: img.MIME},
+		}}, nil
 	})
 
 	server.AddTool(&mcp.Tool{

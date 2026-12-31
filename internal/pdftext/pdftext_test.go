@@ -20,4 +20,15 @@ func TestTextCifrado(t *testing.T) {
 	if len(txt) < 500 || !strings.Contains(txt, "Calendario Académico") {
 		t.Fatalf("texto inesperado (%d caracteres): %.200q", len(txt), txt)
 	}
+	pages, err := Paginas(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) < 2 {
+		t.Fatalf("esperaba varias páginas, obtuve %d", len(pages))
+	}
+	joined := strings.Join(pages, "\n")
+	if !strings.Contains(joined, "Calendario Académico") {
+		t.Error("Paginas no conserva el texto del documento")
+	}
 }

@@ -49,8 +49,24 @@ func TestExtraer(t *testing.T) {
 	if !strings.Contains(d.Datos, `"carrera":"sistemas"`) {
 		t.Errorf("no rescató el JSON del script: %q", d.Datos)
 	}
+	if len(d.Imagenes) != 1 {
+		t.Fatalf("imágenes = %+v, esperaba solo el afiche", d.Imagenes)
+	}
+	if d.Imagenes[0].URL != "https://www.univalle.edu.co/images/Restaurante/afiche.png" || d.Imagenes[0].Ancho != 481 || d.Imagenes[0].Alto != 641 {
+		t.Errorf("afiche mal resuelto: %+v", d.Imagenes[0])
+	}
 	if len(d.Avisos) != 0 {
 		t.Errorf("avisos inesperados: %v", d.Avisos)
+	}
+}
+
+func TestMarcarPaginas(t *testing.T) {
+	out := Output{EsPDF: true, URL: "https://x/univalle.pdf", Paginas: 3, Texto: marcarPaginas([]string{"uno", "", "tres"}), ConsultadoEn: "2026-12-30T00:00:00-05:00"}
+	s := out.String()
+	for _, want := range []string{"(3 páginas)", "--- Página 1 de 3 ---\nuno", "--- Página 2 de 3 ---\n(sin texto en esta página)", "--- Página 3 de 3 ---\ntres"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("falta %q en:\n%s", want, s)
+		}
 	}
 }
 

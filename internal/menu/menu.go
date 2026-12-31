@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 
 	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/pagina"
 	"github.com/Nicoramirezc/mcp-univalle/internal/textutil"
 )
 
@@ -78,7 +80,8 @@ func (s *Semana) tieneFechas() bool {
 
 // Output es lo que devuelve la herramienta restaurante_menu.
 type Output struct {
-	Novedades []Novedad `json:"novedades,omitempty"`
+	Novedades []Novedad       `json:"novedades,omitempty"`
+	Imagenes  []pagina.Imagen `json:"imagenes,omitempty"`
 
 	FechaConsultada string       `json:"fecha_consultada,omitempty"`
 	Dia             string       `json:"dia,omitempty"`
@@ -317,10 +320,11 @@ func (s *Service) Menu(ctx context.Context, fecha string) (Output, error) {
 	}
 
 	out.Novedades = ParseNovedades(body)
+	out.Imagenes = imagenesDePagina(body)
 	sem, perr := Parse(body)
 	if perr != nil {
 		out.Advertencias = append(out.Advertencias,
-			"No pude interpretar la tabla del menú (la página pudo haber cambiado). Te dejo el texto crudo; confirma en la fuente.")
+			"No encontré una tabla de menú publicada (la página puede mostrar solo avisos o afiches). Revisa las novedades y, si hay afiches, ábrelos con imagen_leer.")
 		out.TextoCrudo = rawMenuText(body)
 		return out, nil
 	}
@@ -359,6 +363,32 @@ func (s *Service) Menu(ctx context.Context, fecha string) (Output, error) {
 			"No pude confirmar la fecha exacta del menú; lo emparejé por el nombre del día.")
 	}
 	return out, nil
+}
+
+// imagenesDePagina saca los afiches e imágenes grandes del contenido principal
+// (no la plantilla ni las redes sociales).
+func imagenesDePagina(body []byte) []pagina.Imagen {
+	doc, err := httpx.Doc(body)
+	if err != nil {
+		return nil
+	}
+	base, _ := url.Parse(Fuente)
+	root := doc.Find("div.item-page").First()
+	if root.Length() == 0 {
+		root = doc.Find("body").First()
+	}
+	if root.Length() == 0 {
+		return nil
+	}
+	// Las miniaturas de K2 repiten las novedades que ya se listan aparte.
+	todas := pagina.ImagenesEn(root, base)
+	var out []pagina.Imagen
+	for _, im := range todas {
+		if !strings.Contains(im.URL, "/media/k2/items/cache/") {
+			out = append(out, im)
+		}
+	}
+	return out
 }
 
 // rawMenuText es el plan B: el texto de la tabla que parece del menú.
@@ -425,6 +455,19 @@ func (o Output) String() string {
 			}
 			if n.URL != "" {
 				fmt.Fprintf(&b, " (%s)", n.URL)
+			}
+			b.WriteString("\n")
+		}
+	}
+	if len(o.Imagenes) > 0 {
+		b.WriteString("Afiches/imágenes de la página (puedes verlas con imagen_leer):\n")
+		for _, im := range o.Imagenes {
+			fmt.Fprintf(&b, "- %s", im.URL)
+			if im.Ancho > 0 && im.Alto > 0 {
+				fmt.Fprintf(&b, " (%dx%d)", im.Ancho, im.Alto)
+			}
+			if im.Alt != "" {
+				fmt.Fprintf(&b, " — %s", im.Alt)
 			}
 			b.WriteString("\n")
 		}

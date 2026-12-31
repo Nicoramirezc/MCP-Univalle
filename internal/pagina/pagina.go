@@ -73,11 +73,12 @@ type Enlace struct {
 
 // Documento es el resultado de limpiar un HTML.
 type Documento struct {
-	Titulo  string
-	Texto   string
-	Datos   string // JSON incrustado en <script>, solo cuando el texto es escaso
-	Enlaces []Enlace
-	Avisos  []string
+	Titulo   string
+	Texto    string
+	Datos    string // JSON incrustado en <script>, solo cuando el texto es escaso
+	Enlaces  []Enlace
+	Imagenes []Imagen
+	Avisos   []string
 }
 
 // Input es lo que pide el agente.
@@ -93,8 +94,10 @@ type Output struct {
 	Texto        string
 	Datos        string
 	Enlaces      []Enlace
+	Imagenes     []Imagen
 	Avisos       []string
 	EsPDF        bool
+	Paginas      int
 	ConsultadoEn string
 }
 
@@ -105,7 +108,11 @@ func (o Output) String() string {
 		fmt.Fprintf(&b, "Página: %s\n", o.Titulo)
 	}
 	if o.EsPDF {
-		fmt.Fprintf(&b, "PDF: %s\n", o.URL)
+		fmt.Fprintf(&b, "PDF: %s", o.URL)
+		if o.Paginas > 0 {
+			fmt.Fprintf(&b, " (%d páginas)", o.Paginas)
+		}
+		b.WriteString("\n")
 	} else {
 		fmt.Fprintf(&b, "URL: %s\n", o.URL)
 	}
@@ -118,6 +125,19 @@ func (o Output) String() string {
 	}
 	if o.Datos != "" {
 		fmt.Fprintf(&b, "\nDatos incrustados en la página:\n%s\n", o.Datos)
+	}
+	if len(o.Imagenes) > 0 {
+		b.WriteString("\nImágenes (puedes verlas con imagen_leer):\n")
+		for _, im := range o.Imagenes {
+			fmt.Fprintf(&b, "- %s", im.URL)
+			if im.Ancho > 0 && im.Alto > 0 {
+				fmt.Fprintf(&b, " (%dx%d)", im.Ancho, im.Alto)
+			}
+			if im.Alt != "" {
+				fmt.Fprintf(&b, " — %s", im.Alt)
+			}
+			b.WriteString("\n")
+		}
 	}
 	if len(o.Enlaces) > 0 {
 		fmt.Fprintf(&b, "\nEnlaces (%d):\n", len(o.Enlaces))
@@ -186,7 +206,8 @@ func (s *Service) Leer(ctx context.Context, in Input) (Output, error) {
 	}
 	d := Extraer(doc, u)
 	out.Titulo, out.Texto, out.Datos = d.Titulo, d.Texto, d.Datos
-	out.Enlaces, out.Avisos = d.Enlaces, append(out.Avisos, d.Avisos...)
+	out.Enlaces, out.Imagenes = d.Enlaces, d.Imagenes
+	out.Avisos = append(out.Avisos, d.Avisos...)
 	recortar(&out, in.MaxCaracteres)
 	return out, nil
 }
@@ -201,7 +222,7 @@ func (s *Service) leerPDF(ctx context.Context, raw string, maxChars int, out Out
 }
 
 func (s *Service) parsePDF(b []byte, u *url.URL, maxChars int, out Output) (Output, error) {
-	texto, err := pdftext.Text(b)
+	paginas, err := pdftext.Paginas(b)
 	if err != nil {
 		if errors.Is(err, pdftext.ErrSinTexto) {
 			return Output{}, errors.New("el PDF no tiene texto legible (parece un escaneo) y no hay OCR; descárgalo desde el enlace")
@@ -210,14 +231,33 @@ func (s *Service) parsePDF(b []byte, u *url.URL, maxChars int, out Output) (Outp
 	}
 	out.EsPDF = true
 	out.URL = u.String()
+	out.Paginas = len(paginas)
 	if base := path.Base(u.Path); base != "" && base != "/" && base != "." {
 		if unesc, err := url.PathUnescape(base); err == nil {
 			out.Titulo = unesc
 		}
 	}
-	out.Texto = texto
+	out.Texto = marcarPaginas(paginas)
 	recortar(&out, maxChars)
 	return out, nil
+}
+
+// marcarPaginas antepone el número real de cada página para que el agente no
+// tenga que deducir en qué página está un dato.
+func marcarPaginas(paginas []string) string {
+	var b strings.Builder
+	for i, p := range paginas {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		fmt.Fprintf(&b, "--- Página %d de %d ---\n", i+1, len(paginas))
+		if p == "" {
+			b.WriteString("(sin texto en esta página)")
+		} else {
+			b.WriteString(p)
+		}
+	}
+	return b.String()
 }
 
 func recortar(out *Output, maxChars int) {
@@ -268,6 +308,7 @@ func Extraer(doc *goquery.Document, base *url.URL) Documento {
 	d.Texto = render(root)
 
 	d.Enlaces = extraerEnlaces(root, base, base)
+	d.Imagenes = ImagenesEn(root, base)
 
 	if len([]rune(d.Texto)) < 600 {
 		if datos != "" {
