@@ -97,6 +97,7 @@ distinta a Ingeniería de Sistemas (EISC), indícale la unidad (por ejemplo
 | `calendario_academico(consulta?, limite?, sin_pdf?)` | Calendarios del Consejo Académico, resolución vigente y fechas del PDF; también una resolución concreta por número y año |
 | `planear_horario(materias, programa?, dias_libres?, hora_min?, hora_max?, evitar_docentes?, fijar?, bloqueos?, ...)` | Combinaciones de grupos sin choques de horario |
 | `reglamento_consultar(consulta, nivel?, limite?)` | Artículos del reglamento estudiantil (sin nivel: pregrado y posgrado) |
+| `pagina_leer(url, max_caracteres?)` | Lee cualquier página o PDF público de `*.univalle.edu.co` (y PDFs públicos de Drive): texto limpio, enlaces útiles y datos incrustados |
 
 Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
 
@@ -113,6 +114,7 @@ Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
 | Calendarios académicos | Lista de resoluciones del Consejo Académico (`secretariageneral.univalle.edu.co/ca-resoluciones`); sus PDF viven en Google Drive. Se resuelve la cadena "modificada por…" para saber cuál rige y se extrae el texto del PDF (sin OCR). El texto extraído se cachea 6 h. |
 | Planear horario | La misma página pública de cupos de SIRA (trae horario, docente y cupos); se combinan los grupos con una búsqueda con poda, se guardan los mejores 200 planes y se sigue hasta el presupuesto de nodos. |
 | Reglamento | Páginas `secretariageneral.univalle.edu.co/reglamento-estudiantil-pregrado` y `…-posgrado`; el documento compilado (el que más artículos tiene) es la base y se le añaden los demás PDF/Drive enlazados que aporten texto. Los escaneos sin capa de texto y la versión anterior se omiten (se avisa cuántos). |
+| Página genérica | Descarga con el cliente compartido (solo `*.univalle.edu.co`; PDF también desde Drive público), quita navegación/pie/scripts, pasa el HTML a texto compacto, filtra enlaces útiles al dominio, avisa si la página parece un error o depende de JavaScript y, si el texto es escaso, rescata JSON incrustado en `<script>`. Los PDF usan el extractor existente (sin OCR). Se recorta a 6000 caracteres por defecto (`max_caracteres` hasta 30000) y se cachea 30 min. |
 
 ### Caché local
 

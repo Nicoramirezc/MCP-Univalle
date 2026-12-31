@@ -29,7 +29,7 @@ var version = "dev"
 
 const instructions = `Información pública de la Universidad del Valle (Cali, Colombia).
 
-REGLA: para cualquier pregunta sobre la Universidad del Valle (menú, directorio, personas, dependencias, edificios, urgencias, horarios, cupos, docentes, calendario académico, reglamento estudiantil, fechas de matrícula o de clases) usa SIEMPRE estas herramientas. No abras los enlaces que devuelven: el MCP ya descarga e interpreta las páginas y los PDF. Si una herramienta falla, reintenta cambiando la consulta (código en vez de nombre, otra sede, sin_pdf, otro nivel) y explica el error. Solo si todas fallan, puedes buscar en la web como último recurso, citando claramente la fuente.
+REGLA: para cualquier pregunta sobre la Universidad del Valle (menú, directorio, personas, dependencias, edificios, urgencias, horarios, cupos, docentes, calendario académico, reglamento estudiantil, fechas de matrícula o de clases) usa SIEMPRE estas herramientas. No abras los enlaces que devuelven: el MCP ya descarga e interpreta las páginas y los PDF. Si una herramienta devuelve un enlace que necesitas leer, usa pagina_leer en vez del navegador. Si una herramienta falla, reintenta cambiando la consulta (código en vez de nombre, otra sede, sin_pdf, otro nivel) y explica el error. Solo si todas fallan, puedes buscar en la web como último recurso, citando claramente la fuente.
 
 - restaurante_menu: almuerzo del Restaurante Universitario.
 - directorio_buscar: contacto de personas, dependencias, edificios y números de urgencia.
@@ -39,6 +39,7 @@ REGLA: para cualquier pregunta sobre la Universidad del Valle (menú, directorio
 - calendario_academico: calendarios y fechas oficiales (resolución vigente y texto de los PDF); también una resolución concreta por número y año.
 - planear_horario: combinaciones de grupos sin choques para varias materias; acepta bloqueos (otra materia o trabajo).
 - reglamento_consultar: artículos del reglamento estudiantil (pregrado y posgrado; si no indicas nivel, consulta ambos).
+- pagina_leer: cualquier página o PDF público de *.univalle.edu.co (texto limpio, enlaces y datos incrustados).
 Los datos vienen de páginas oficiales y pueden estar desactualizados: cita la fuente y los avisos que devuelva la herramienta.`
 
 // Los esquemas de entrada se escriben a mano (en vez de generarlos desde los

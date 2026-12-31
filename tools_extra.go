@@ -13,6 +13,7 @@ import (
 	"github.com/Nicoramirezc/mcp-univalle/internal/directorio"
 	"github.com/Nicoramirezc/mcp-univalle/internal/docente"
 	"github.com/Nicoramirezc/mcp-univalle/internal/httpx"
+	"github.com/Nicoramirezc/mcp-univalle/internal/pagina"
 	"github.com/Nicoramirezc/mcp-univalle/internal/planear"
 	"github.com/Nicoramirezc/mcp-univalle/internal/reglamento"
 	"github.com/Nicoramirezc/mcp-univalle/internal/sira"
@@ -123,6 +124,23 @@ var (
 		"required": []string{"consulta"},
 	}
 
+	paginaSchema = map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"url": map[string]any{
+				"type":        "string",
+				"description": "URL https pública de *.univalle.edu.co, o enlace público de Google Drive a un PDF (como los de las resoluciones).",
+			},
+			"max_caracteres": map[string]any{
+				"type":        "integer",
+				"minimum":     300,
+				"maximum":     30000,
+				"description": "Máximo de caracteres del texto a devolver (por defecto 6000).",
+			},
+		},
+		"required": []string{"url"},
+	}
+
 	docenteSchema = map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -175,12 +193,38 @@ type docenteArgs struct {
 	Sede    string `json:"sede"`
 }
 
+type paginaArgs struct {
+	URL           string `json:"url"`
+	MaxCaracteres int    `json:"max_caracteres"`
+}
+
 func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Service, dirSvc *directorio.Service) {
 	calSvc := &calendario.Service{HTTP: httpc}
 	planSvc := planear.New(siraSvc)
 	regSvc := reglamento.New(httpc)
 	docSvc := docente.New(siraSvc, dirSvc)
+	pagSvc := &pagina.Service{HTTP: httpc}
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
+
+	server.AddTool(&mcp.Tool{
+		Name: "pagina_leer",
+		Description: "Lee cualquier página o PDF público de la Universidad del Valle (*.univalle.edu.co, y PDFs públicos de Google Drive) " +
+			"y devuelve el texto limpio, los enlaces útiles y, si el texto es escaso, los datos JSON incrustados en la página. " +
+			"Úsala para abrir enlaces que devuelvan otras herramientas o para consultar páginas oficiales fuera de las herramientas " +
+			"específicas. No ejecuta JavaScript ni hace OCR: avisa si la página parece un error o depende de JavaScript.",
+		InputSchema: paginaSchema,
+		Annotations: ro,
+	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var in paginaArgs
+		if err := parseArgs(req, &in); err != nil {
+			return result("argumentos inválidos: "+err.Error(), true), nil
+		}
+		out, err := pagSvc.Leer(ctx, pagina.Input{URL: in.URL, MaxCaracteres: in.MaxCaracteres})
+		if err != nil {
+			return result(err.Error(), true), nil
+		}
+		return result(out.String(), false), nil
+	})
 
 	server.AddTool(&mcp.Tool{
 		Name: "docente_horarios",
