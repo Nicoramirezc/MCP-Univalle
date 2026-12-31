@@ -207,6 +207,15 @@ func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Servic
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
 
 	server.AddTool(&mcp.Tool{
+		Name:        "version",
+		Description: "Devuelve la versión del servidor univalle-mcp en uso.",
+		InputSchema: map[string]any{"type": "object"},
+		Annotations: ro,
+	}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return result("univalle-mcp "+version, false), nil
+	})
+
+	server.AddTool(&mcp.Tool{
 		Name: "pagina_leer",
 		Description: "Lee cualquier página o PDF público de la Universidad del Valle (*.univalle.edu.co, y PDFs públicos de Google Drive) " +
 			"y devuelve el texto limpio, los enlaces útiles y, si el texto es escaso, los datos JSON incrustados en la página. " +

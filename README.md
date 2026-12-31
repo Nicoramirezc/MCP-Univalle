@@ -98,6 +98,7 @@ distinta a Ingeniería de Sistemas (EISC), indícale la unidad (por ejemplo
 | `planear_horario(materias, programa?, dias_libres?, hora_min?, hora_max?, evitar_docentes?, fijar?, bloqueos?, ...)` | Combinaciones de grupos sin choques de horario |
 | `reglamento_consultar(consulta, nivel?, limite?)` | Artículos del reglamento estudiantil (sin nivel: pregrado y posgrado) |
 | `pagina_leer(url, max_caracteres?)` | Lee cualquier página o PDF público de `*.univalle.edu.co` (y PDFs públicos de Drive): texto limpio, enlaces útiles y datos incrustados |
+| `version()` | Versión del servidor `univalle-mcp` en uso |
 
 Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
 

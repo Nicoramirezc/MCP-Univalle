@@ -40,6 +40,7 @@ REGLA: para cualquier pregunta sobre la Universidad del Valle (menú, directorio
 - planear_horario: combinaciones de grupos sin choques para varias materias; acepta bloqueos (otra materia o trabajo).
 - reglamento_consultar: artículos del reglamento estudiantil (pregrado y posgrado; si no indicas nivel, consulta ambos).
 - pagina_leer: cualquier página o PDF público de *.univalle.edu.co (texto limpio, enlaces y datos incrustados).
+- version: versión del servidor univalle-mcp en uso.
 Los datos vienen de páginas oficiales y pueden estar desactualizados: cita la fuente y los avisos que devuelva la herramienta.`
 
 // Los esquemas de entrada se escriben a mano (en vez de generarlos desde los
