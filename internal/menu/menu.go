@@ -324,7 +324,7 @@ func (s *Service) Menu(ctx context.Context, fecha string) (Output, error) {
 	sem, perr := Parse(body)
 	if perr != nil {
 		out.Advertencias = append(out.Advertencias,
-			"No encontré una tabla de menú publicada (la página puede mostrar solo avisos o afiches). Revisa las novedades y, si hay afiches, ábrelos con imagen_leer.")
+			"No encontré una tabla de menú publicada (la página puede mostrar solo avisos o afiches). Revisa las novedades y comparte con el usuario los enlaces de los afiches: no puedo leer imágenes sin OCR ni visión, así que no adivines su contenido.")
 		out.TextoCrudo = rawMenuText(body)
 		return out, nil
 	}
@@ -460,9 +460,9 @@ func (o Output) String() string {
 		}
 	}
 	if len(o.Imagenes) > 0 {
-		b.WriteString("Afiches/imágenes de la página (puedes verlas con imagen_leer):\n")
+		b.WriteString("Afiches/imágenes de la página (enlaces para que el usuario los abra; sin OCR, el modelo solo los ve si tiene visión y usa imagen_leer):\n")
 		for _, im := range o.Imagenes {
-			fmt.Fprintf(&b, "- %s", im.URL)
+			fmt.Fprintf(&b, "- Abrir: %s", im.URL)
 			if im.Ancho > 0 && im.Alto > 0 {
 				fmt.Fprintf(&b, " (%dx%d)", im.Ancho, im.Alto)
 			}

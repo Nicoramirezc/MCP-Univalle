@@ -127,9 +127,9 @@ func (o Output) String() string {
 		fmt.Fprintf(&b, "\nDatos incrustados en la página:\n%s\n", o.Datos)
 	}
 	if len(o.Imagenes) > 0 {
-		b.WriteString("\nImágenes (puedes verlas con imagen_leer):\n")
+		b.WriteString("\nImágenes/afiches (enlaces para que el usuario los abra; sin OCR, el modelo solo los ve si tiene visión y usa imagen_leer):\n")
 		for _, im := range o.Imagenes {
-			fmt.Fprintf(&b, "- %s", im.URL)
+			fmt.Fprintf(&b, "- Abrir: %s", im.URL)
 			if im.Ancho > 0 && im.Alto > 0 {
 				fmt.Fprintf(&b, " (%dx%d)", im.Ancho, im.Alto)
 			}

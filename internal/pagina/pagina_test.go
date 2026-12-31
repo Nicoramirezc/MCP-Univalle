@@ -55,6 +55,12 @@ func TestExtraer(t *testing.T) {
 	if d.Imagenes[0].URL != "https://www.univalle.edu.co/images/Restaurante/afiche.png" || d.Imagenes[0].Ancho != 481 || d.Imagenes[0].Alto != 641 {
 		t.Errorf("afiche mal resuelto: %+v", d.Imagenes[0])
 	}
+	out := Output{URL: base.String(), Imagenes: d.Imagenes, ConsultadoEn: "2026-12-30T00:00:00-05:00"}.String()
+	for _, want := range []string{"sin OCR", "usuario", "Abrir: " + d.Imagenes[0].URL} {
+		if !strings.Contains(out, want) {
+			t.Errorf("falta %q en:\n%s", want, out)
+		}
+	}
 	if len(d.Avisos) != 0 {
 		t.Errorf("avisos inesperados: %v", d.Avisos)
 	}

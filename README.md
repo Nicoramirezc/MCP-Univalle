@@ -98,7 +98,7 @@ distinta a Ingeniería de Sistemas (EISC), indícale la unidad (por ejemplo
 | `planear_horario(materias, programa?, dias_libres?, hora_min?, hora_max?, evitar_docentes?, fijar?, bloqueos?, ...)` | Combinaciones de grupos sin choques de horario |
 | `reglamento_consultar(consulta, nivel?, limite?)` | Artículos del reglamento estudiantil (sin nivel: pregrado y posgrado) |
 | `pagina_leer(url, max_caracteres?)` | Lee cualquier página o PDF público de `*.univalle.edu.co` (y PDFs públicos de Drive): texto limpio, enlaces útiles, imágenes/afiches y datos incrustados; en PDF indica `--- Página N de M ---` |
-| `imagen_leer(url)` | Descarga una imagen o afiche público de `*.univalle.edu.co` y la entrega como imagen al modelo (sin OCR; la reduce a JPEG de hasta 1600 px si pesa mucho) |
+| `imagen_leer(url)` | Descarga una imagen o afiche público de `*.univalle.edu.co` y la entrega como imagen al modelo (sin OCR; la reduce a JPEG de hasta 1600 px si pesa mucho). Si el modelo no tiene visión, debe compartir el enlace con el usuario |
 | `version()` | Versión del servidor `univalle-mcp` en uso |
 
 Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
@@ -107,7 +107,7 @@ Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
 
 | Dato | Fuente |
 |---|---|
-| Menú | Tabla de `vicebienestar.univalle.edu.co/restaurante-universitario` (respeta `colspan`); si no hay tabla, lista novedades y afiches/imágenes del contenido para abrirlos con `imagen_leer` |
+| Menú | Tabla de `vicebienestar.univalle.edu.co/restaurante-universitario` (respeta `colspan`); si no hay tabla, lista novedades y enlaces de afiches/imágenes para que el usuario los abra (sin OCR; el modelo solo los ve si tiene visión con `imagen_leer`) |
 | Personas, dependencias, edificios | Buscador del propio directorio: `POST accion=Buscar&patron=<palabra>`, con paginación por cookie de sesión (hasta 5 páginas = 50 resultados). Se envía la palabra más larga y luego se filtra localmente con todas las palabras. |
 | Fichas | Se descargan solo para los mejores resultados (máx. 10). Las de dependencia incluyen "Personal adjunto" (máx. 40). |
 | Urgencias | `?accion=LlamadaUrgentes` |
@@ -116,7 +116,7 @@ Las respuestas son **texto compacto** (no JSON): gastan pocos tokens del agente.
 | Calendarios académicos | Lista de resoluciones del Consejo Académico (`secretariageneral.univalle.edu.co/ca-resoluciones`); sus PDF viven en Google Drive. Se resuelve la cadena "modificada por…" para saber cuál rige y se extrae el texto del PDF (sin OCR). El texto extraído se cachea 6 h. |
 | Planear horario | La misma página pública de cupos de SIRA (trae horario, docente y cupos); se combinan los grupos con una búsqueda con poda, se guardan los mejores 200 planes y se sigue hasta el presupuesto de nodos. |
 | Reglamento | Páginas `secretariageneral.univalle.edu.co/reglamento-estudiantil-pregrado` y `…-posgrado`; el documento compilado (el que más artículos tiene) es la base y se le añaden los demás PDF/Drive enlazados que aporten texto. Los escaneos sin capa de texto y la versión anterior se omiten (se avisa cuántos). |
-| Página genérica | Descarga con el cliente compartido (solo `*.univalle.edu.co`; PDF también desde Drive público), quita navegación/pie/scripts, pasa el HTML a texto compacto, filtra enlaces útiles al dominio, lista imágenes/afiches relevantes, avisa si la página parece un error o depende de JavaScript y, si el texto es escaso, rescata JSON incrustado en `<script>`. Los PDF se leen página por página y se marcan con `--- Página N de M ---` (sin OCR). Se recorta a 6000 caracteres por defecto (`max_caracteres` hasta 30000) y se cachea 30 min. |
+| Página genérica | Descarga con el cliente compartido (solo `*.univalle.edu.co`; PDF también desde Drive público), quita navegación/pie/scripts, pasa el HTML a texto compacto, filtra enlaces útiles al dominio, lista enlaces de imágenes/afiches relevantes (para el usuario; sin OCR), avisa si la página parece un error o depende de JavaScript y, si el texto es escaso, rescata JSON incrustado en `<script>`. Los PDF se leen página por página y se marcan con `--- Página N de M ---` (sin OCR). Se recorta a 6000 caracteres por defecto (`max_caracteres` hasta 30000) y se cachea 30 min. |
 | Imágenes | Solo `*.univalle.edu.co`; valida que el archivo sea una imagen real, rechaza más de 40 MP y reduce a JPEG (calidad 85, máx. 1600 px por lado) si supera 1 MB o 1600 px; se cachea 6 h. |
 
 ### Caché local

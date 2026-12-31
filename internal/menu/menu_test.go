@@ -124,8 +124,10 @@ func TestImagenesDePagina(t *testing.T) {
 		t.Errorf("dimensiones: %+v", ims[1])
 	}
 	out := Output{Advertencias: []string{"sin tabla"}, Imagenes: ims, Fuente: Fuente}
-	if !strings.Contains(out.String(), "imagen_leer") || !strings.Contains(out.String(), ims[1].URL) {
-		t.Errorf("String no lista las imágenes:\n%s", out.String())
+	for _, want := range []string{"imagen_leer", "sin OCR", "usuario", "Abrir: " + ims[1].URL} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("falta %q en String:\n%s", want, out.String())
+		}
 	}
 }
 

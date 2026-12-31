@@ -2,7 +2,7 @@
 # Uso:   .\scripts\build.ps1            -> dist\univalle-mcp.exe
 #        .\scripts\build.ps1 -Pack      -> además dist\univalle-mcp-win32-amd64.mcpb (requiere Node.js)
 param(
-    [string]$Version = "0.3.2",
+    [string]$Version = "0.3.3",
     [switch]$Pack
 )
 $ErrorActionPreference = "Stop"

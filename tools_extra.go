@@ -256,7 +256,7 @@ func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Servic
 		Name: "imagen_leer",
 		Description: "Descarga una imagen pública de *.univalle.edu.co (por ejemplo un afiche del Restaurante Universitario) y la entrega " +
 			"directamente como imagen para que la veas, sin OCR. Si pesa mucho la reduce a JPEG de hasta 1600 px por lado. " +
-			"Úsala cuando restaurante_menu o pagina_leer listen una imagen/afiche relevante.",
+			"Úsala solo si puedes ver imágenes; si no, comparte el enlace con el usuario para que lo abra. No adivines el contenido de una imagen que no ves.",
 		InputSchema: imagenSchema,
 		Annotations: ro,
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -268,7 +268,7 @@ func registerExtra(server *mcp.Server, httpc *httpx.Client, siraSvc *sira.Servic
 		if err != nil {
 			return result(err.Error(), true), nil
 		}
-		txt := fmt.Sprintf("Imagen de %s (%dx%d, %s)", img.URL, img.Ancho, img.Alto, img.MIME)
+		txt := fmt.Sprintf("Imagen de %s (%dx%d, %s). Abrir enlace: %s. Si no puedes ver imágenes, comparte este enlace con el usuario; no adivines su contenido.", img.URL, img.Ancho, img.Alto, img.MIME, img.URL)
 		return &mcp.CallToolResult{Content: []mcp.Content{
 			&mcp.TextContent{Text: txt},
 			&mcp.ImageContent{Data: []byte(base64.StdEncoding.EncodeToString(img.Data)), MIMEType: img.MIME},
